@@ -126,6 +126,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <div class="stepper"><button id="c-" aria-label="Fewer colours">−</button><output id="cout">4</output><button id="c+" aria-label="More colours">+</button></div></div>
       <p class="hint" id="chint">Up to 4 threads, so at most 3 thread changes.</p>
       <label class="row"><span>Leave out the background</span><span class="switch"><input type="checkbox" id="bg" checked><i></i></span></label>
+      <label class="row"><span>Also sew background-coloured areas inside the picture</span><span class="switch"><input type="checkbox" id="inner"><i></i></span></label>
+      <p class="hint">Leave off for line drawings. Turn on if white parts like eyes go missing.</p>
       <div class="row"><span>Detail</span><div class="seg" id="detail"><button data-v="1">Simple</button><button data-v="2" aria-pressed="true">Normal</button><button data-v="3">Fine</button></div></div>
       <details>
         <summary>More options</summary>
@@ -217,7 +219,7 @@ const $ = id => document.getElementById(id);
 const PEC = EmbCore.PEC;
 const HOOPS = [[100,100,'100 × 100 mm (4 × 4 in)'],[130,180,'130 × 180 mm (5 × 7 in)'],[160,260,'160 × 260 mm (6 × 10 in)'],[200,200,'200 × 200 mm (8 × 8 in)'],[200,300,'200 × 300 mm (8 × 12 in)'],[240,360,'240 × 360 mm (9.5 × 14 in)']];
 const store = (() => { try { return JSON.parse(localStorage.getItem('pes-settings') || '{}'); } catch (e) { return {}; } })();
-const S = Object.assign({ hoop: 0, width: 90, colors: 4, bg: true, detail: 2, angle: 45, dens: 0.42, ul: true, ol: false }, store);
+const S = Object.assign({ hoop: 0, width: 90, colors: 4, bg: true, inner: false, detail: 2, angle: 45, dens: 0.42, ul: true, ol: false }, store);
 const keep = () => { try { localStorage.setItem('pes-settings', JSON.stringify(S)); } catch (e) {} };
 let img = null, result = null, blocks1 = null, blocks2 = null, view = 'stitch', baseName1 = 'Design';
 
@@ -239,7 +241,8 @@ HOOPS.forEach((h, i) => { const o = document.createElement('option'); o.value = 
 $('hoop').value = S.hoop;
 const segInit = (id, key, num = true) => { const el = $(id); el.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.v === +S[key])); b.onclick = () => { S[key] = num ? +b.dataset.v : b.dataset.v; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); changed(); }; }); };
 segInit('detail', 'detail'); segInit('angle', 'angle'); segInit('dens', 'dens');
-$('bg').checked = S.bg; $('ul').checked = S.ul; $('ol').checked = S.ol;
+$('bg').checked = S.bg; $('inner').checked = S.inner;
+$('inner').onchange = e => { S.inner = e.target.checked; changed(); }; $('ul').checked = S.ul; $('ol').checked = S.ol;
 $('bg').onchange = e => { S.bg = e.target.checked; changed(); };
 $('ul').onchange = e => { S.ul = e.target.checked; changed(); };
 $('ol').onchange = e => { S.ol = e.target.checked; changed(); };
@@ -277,7 +280,7 @@ function run() {
   const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, W, H);
   const data = g.getImageData(0, 0, W, H);
   try {
-    result = Digitize.digitize({ width: W, height: H, data: data.data }, { colors: S.colors, removeBg: S.bg, angle: S.angle, spacingMM: S.dens, stitchMM: 3.5, underlay: S.ul, outline: S.ol ? 20 : 0, detail: S.detail, px });
+    result = Digitize.digitize({ width: W, height: H, data: data.data }, { colors: S.colors, removeBg: S.bg, keepInner: S.inner, angle: S.angle, spacingMM: S.dens, stitchMM: 3.5, underlay: S.ul, outline: S.ol ? 20 : 0, detail: S.detail, px });
     blocks1 = result.blocks; blocks1.maxStitch = 70; // 7 mm: long loose stitches catch and pull
   } catch (err) { console.error(err); toast('Something went wrong with that picture.'); blocks1 = null; }
   $('busy1').style.display = 'none';

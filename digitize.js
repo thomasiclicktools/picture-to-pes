@@ -217,6 +217,7 @@
       for (var y = 0; y < H; y++) { cnt[lab[y * W]]++; cnt[lab[y * W + W - 1]]++; }
       var bgc = cnt.indexOf(Math.max.apply(null, cnt)), st = [];
       for (x = 0; x < W; x++) st.push(x, (H - 1) * W + x); for (y = 0; y < H; y++) st.push(y * W, y * W + W - 1);
+      if (!opts.keepInner) { for (var z = 0; z < N; z++) if (lab[z] === bgc) lab[z] = BG; }
       while (st.length) { var q = st.pop(); if (lab[q] !== bgc) continue; lab[q] = BG; var qx = q % W; if (qx > 0) st.push(q - 1); if (qx < W - 1) st.push(q + 1); if (q >= W) st.push(q - W); if (q < N - W) st.push(q + W); }
     }
     // snap each colour to a Brother thread; colours that land on the same thread merge

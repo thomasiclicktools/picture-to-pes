@@ -122,6 +122,10 @@
     w.raw([0, 0]); w.u24(0); w.raw([0x31, 0xFF, 0xF0]);
     w.u16(Math.round(ext[2] - ext[0])); w.u16(Math.round(ext[3] - ext[1]));
     w.u16(0x1E0); w.u16(0x1B0);
+    // Design-box offset: Brother machines read these two words as the box's corner, not as a move.
+    // Without them the machine takes the first jump as the offset and shows only part of the design.
+    var ox = 0x9000 | (-ext[0] & 0xFFF), oy = 0x9000 | (-ext[1] & 0xFFF);
+    w.u8(ox >> 8); w.u8(ox & 255); w.u8(oy >> 8); w.u8(oy & 255);
     var colorTwo = true, jumping = true, init = true, xx = 0, yy = 0;
     for (i = 0; i < cmds.length; i++) {
       var c = cmds[i], dx = Math.round(c[0] - xx), dy = Math.round(c[1] - yy), d = c[2];
