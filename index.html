@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picture to PES</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Picture to PES">
+<meta name="theme-color" content="#0f4c5c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, calm, plain words for someone who sews, not someone who codes.
+   IDEA: the embroidery hoop on the sewing table: the picture sits stitched inside it.
+   PICTURE: a live hoop preview with every stitch drawn in Brother thread colours.
+   COLOUR and TYPE: deep teal table, linen fabric in the hoop, cerise thread accent; Nunito, large.
+   LAYOUT: hoop first and large; big steps beneath (or beside on a wide iPad); one big Save button. */
+:root{color-scheme:light dark;--bg:light-dark(#f7f4ee,#12191b);--card:light-dark(#ffffff,#1b2427);--ink:light-dark(#1d2326,#eef1ef);--soft:light-dark(#5b6669,#a9b6b8);--line:light-dark(#dcd6ca,#33403f);--teal:#0f4c5c;--teal2:light-dark(#0f4c5c,#7cc3cf);--pink:#c81f63;--linen:light-dark(#efe9dc,#e9e2d2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 Nunito,system-ui,-apple-system,sans-serif;overflow-x:clip}
+header{background:var(--teal);color:#fff;padding:18px max(4vw,16px) 0}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:0 0 4px;font-weight:800;text-wrap:balance}
+header p{margin:0 0 14px;opacity:.9;max-width:60ch}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{font:inherit;font-weight:800;border:0;border-radius:14px 14px 0 0;padding:12px 20px;min-height:52px;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{padding:20px max(4vw,16px) 40px;max-width:1240px;margin:0 auto}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--teal);border-radius:22px;padding:14px;position:relative}
+.fig{position:relative;aspect-ratio:1/1;max-height:78vh;margin:auto}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#fff;padding:20px}
+.empty b{display:block;font-size:24px}
+.view{display:flex;gap:6px;margin-top:10px;justify-content:center}
+.view button{font:inherit;font-weight:700;border:2px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:999px;padding:8px 18px;min-height:44px;cursor:pointer}
+.view button[aria-pressed=true]{background:#fff;color:var(--teal)}
+.facts{color:#fff;text-align:center;margin:10px 0 2px;font-weight:700}
+.facts span{white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
+.card h2{font-size:22px;margin:0 0 10px;line-height:1.2}
+.step{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--pink);color:#fff;font-weight:800;margin-right:8px;font-size:18px}
+.big{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;font:inherit;font-weight:800;font-size:21px;border:0;border-radius:16px;min-height:64px;padding:12px 18px;background:var(--pink);color:#fff;cursor:pointer}
+.big.alt{background:var(--teal);color:#fff}
+.big:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+label.row,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0}
+.row>span{font-weight:700}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:52px;height:52px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:28px;font-weight:800;cursor:pointer}
+.stepper output{min-width:3.2em;text-align:center;font-size:22px;font-weight:800}
+.hint{color:var(--soft);font-size:16px;margin:-6px 0 6px}
+select,input[type=text]{font:inherit;font-size:18px;min-height:52px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px;max-width:100%}
+input[type=text]{width:100%}
+.seg{display:flex;border:2px solid var(--line);border-radius:14px;overflow:hidden}
+.seg button{font:inherit;font-weight:700;border:0;background:var(--bg);color:var(--ink);min-height:50px;padding:0 14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--teal);color:#fff}
+.switch{position:relative;width:70px;height:40px;flex:none}
+.switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.switch i{position:absolute;inset:0;border-radius:999px;background:var(--line);transition:.2s}
+.switch i::after{content:"";position:absolute;top:4px;left:4px;width:32px;height:32px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.switch input:checked+i{background:var(--teal2)}.switch input:checked+i::after{left:34px}
+details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
+.threads{list-style:none;margin:0;padding:0;counter-reset:t}
+.threads li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.threads li:first-child{border-top:0}
+.threads li::before{counter-increment:t;content:counter(t);font-weight:800;width:1.4em;text-align:right;color:var(--soft)}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid var(--line);flex:none;cursor:pointer;padding:0}
+.threads .nm{flex:1;font-weight:700}
+.threads .nm small{display:block;font-weight:500;color:var(--soft);font-size:15px}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;max-height:60vh;overflow:auto}
+.pal button{font:inherit;font-size:13px;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:6px;cursor:pointer;display:grid;justify-items:center;gap:4px;min-height:84px}
+.pal button i{width:40px;height:40px;border-radius:50%;border:1px solid rgba(0,0,0,.2)}
+dialog{border:0;border-radius:20px;padding:18px;max-width:min(640px,94vw);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:14px 20px;border-radius:14px;font-weight:700;max-width:92vw;z-index:9;display:none}
+.busy{position:absolute;inset:14px;display:none;place-items:center;background:rgba(15,76,92,.55);color:#fff;font-weight:800;font-size:22px;border-radius:14px}
+.note{background:light-dark(#fff6d9,#3a3214);border-radius:14px;padding:12px 14px;font-size:16px}
+.help h3{font-size:19px;margin:16px 0 4px}
+.help p,.help li{color:var(--ink);max-width:68ch}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Picture to PES</h1>
+  <p>Turn a picture into an embroidery design for a Brother machine, or convert a design file to PES.</p>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
+    <button class="tab" role="tab" id="t-conv" aria-selected="false">Convert a design file</button>
+    <button class="tab" role="tab" id="t-help" aria-selected="false">Help</button>
+  </div>
+</header>
+<main>
+<section id="p-pic" class="grid">
+  <div class="stage">
+    <div class="fig" id="fig1"><canvas id="cv1"></canvas>
+      <div class="empty" id="empty1"><div><b>Your design will appear here</b>Choose a picture to start.</div></div>
+    </div>
+    <div class="busy" id="busy1">Working out the stitches…</div>
+    <div class="view" id="view1" hidden>
+      <button aria-pressed="true" data-v="stitch">Stitches</button>
+      <button aria-pressed="false" data-v="pic">Picture</button>
+    </div>
+    <p class="facts" id="facts1"></p>
+  </div>
+  <div>
+    <div class="card">
+      <h2><span class="step">1</span>Choose a picture</h2>
+      <input type="file" id="file1" accept="image/*" hidden>
+      <button class="big" id="pick1">Choose a picture</button>
+      <p class="hint" style="margin:10px 0 0">Simple pictures work best: cartoons, logos and clip art with a few flat colours.</p>
+    </div>
+    <div class="card">
+      <h2><span class="step">2</span>Adjust</h2>
+      <label class="row"><span>Hoop</span><select id="hoop"></select></label>
+      <div class="row"><span>Design width</span>
+        <div class="stepper"><button id="w-" aria-label="Smaller">−</button><output id="wout">90 mm</output><button id="w+" aria-label="Bigger">+</button></div></div>
+      <div class="row"><span>Thread colours</span>
+        <div class="stepper"><button id="c-" aria-label="Fewer colours">−</button><output id="cout">4</output><button id="c+" aria-label="More colours">+</button></div></div>
+      <p class="hint" id="chint">Up to 4 threads, so at most 3 thread changes.</p>
+      <label class="row"><span>Leave out the background</span><span class="switch"><input type="checkbox" id="bg" checked><i></i></span></label>
+      <div class="row"><span>Detail</span><div class="seg" id="detail"><button data-v="1">Simple</button><button data-v="2" aria-pressed="true">Normal</button><button data-v="3">Fine</button></div></div>
+      <details>
+        <summary>More options</summary>
+        <div class="row"><span>Stitch direction</span><div class="seg" id="angle"><button data-v="0">—</button><button data-v="45" aria-pressed="true">╲</button><button data-v="90">|</button><button data-v="135">╱</button></div></div>
+        <div class="row"><span>Thickness</span><div class="seg" id="dens"><button data-v="0.5">Light</button><button data-v="0.42" aria-pressed="true">Normal</button><button data-v="0.36">Thick</button></div></div>
+        <label class="row"><span>Underlay stitches</span><span class="switch"><input type="checkbox" id="ul" checked><i></i></span></label>
+        <p class="hint">A light layer sewn first that holds the fabric flat. Leave it on.</p>
+        <label class="row"><span>Black outline</span><span class="switch"><input type="checkbox" id="ol"><i></i></span></label>
+        <p class="hint">Adds a black line around every shape, like a cartoon.</p>
+      </details>
+    </div>
+    <div class="card" id="tcard1" hidden>
+      <h2>Threads, in sewing order</h2>
+      <p class="hint" style="margin:0 0 6px">Tap a colour to swap it for a thread you have.</p>
+      <ol class="threads" id="threads1"></ol>
+    </div>
+    <div class="card">
+      <h2><span class="step">3</span>Save for the machine</h2>
+      <label class="row" style="margin-top:0"><span>Name</span><input type="text" id="name1" maxlength="8" value="Design" autocomplete="off"></label>
+      <button class="big" id="save1" disabled>Save PES file</button>
+      <p class="hint" id="savehint1" style="margin:10px 0 0"></p>
+    </div>
+  </div>
+</section>
+
+<section id="p-conv" class="grid" hidden>
+  <div class="stage">
+    <div class="fig"><canvas id="cv2"></canvas>
+      <div class="empty" id="empty2"><div><b>The design will appear here</b>Choose a DST, JEF or EXP file.</div></div>
+    </div>
+    <p class="facts" id="facts2"></p>
+  </div>
+  <div>
+    <div class="card">
+      <h2><span class="step">1</span>Choose a design file</h2>
+      <input type="file" id="file2" accept=".dst,.jef,.exp,.DST,.JEF,.EXP" hidden>
+      <button class="big" id="pick2">Choose a file</button>
+      <p class="hint" style="margin:10px 0 0">For designs bought as DST (Tajima), JEF (Janome) or EXP (Melco/Bernina). Stitches are kept exactly as the designer made them.</p>
+    </div>
+    <div class="card" id="tcard2" hidden>
+      <h2>Threads, in sewing order</h2>
+      <p class="hint" style="margin:0 0 6px">DST and EXP files don't store colours, so these are guesses. Tap one to change it.</p>
+      <ol class="threads" id="threads2"></ol>
+    </div>
+    <div class="card">
+      <h2><span class="step">2</span>Save for the machine</h2>
+      <label class="row" style="margin-top:0"><span>Name</span><input type="text" id="name2" maxlength="8" value="Design" autocomplete="off"></label>
+      <button class="big" id="save2" disabled>Save PES file</button>
+      <p class="hint" id="savehint2" style="margin:10px 0 0"></p>
+    </div>
+  </div>
+</section>
+
+<section id="p-help" class="help" hidden>
+  <div class="card">
+    <h2>Getting the design onto the machine</h2>
+    <ol>
+      <li>Press <b>Save PES file</b>. On an iPad it goes to the <b>Files</b> app, in <b>Downloads</b>.</li>
+      <li id="ziptip" hidden>If the file arrives as a <b>.zip</b>, tap it once in Files and the PES file appears next to it.</li>
+      <li>Plug a USB stick into the iPad (an adaptor may be needed), then in Files press and hold the PES file, choose <b>Move</b> or <b>Copy</b>, and pick the USB stick.</li>
+      <li>Put the stick in the embroidery machine and open the design from its USB menu. Machines with Wi‑Fi can use Brother's own app instead.</li>
+    </ol>
+    <h3>Which pictures work</h3>
+    <p>This works well for simple pictures with a few solid colours and clear shapes: cartoons, logos, clip art, silhouettes, simple flowers and animals. Photographs, soft shading, fine lines and small writing do not turn out well; for those a ready-made design is still the better choice.</p>
+    <h3>Honest limits</h3>
+    <p>Professional digitizing programs (such as Brother PE-Design) let a person place every stitch by hand and use satin stitches for narrow parts and lettering. This app fills each colour area with neat rows of stitches automatically. It is good for bold, simple shapes. Always try a new design on a spare piece of fabric with stabiliser first.</p>
+    <h3>Tips</h3>
+    <ul>
+      <li>Fewer thread colours means fewer stops to change thread. 2 to 5 colours is plenty for most pictures.</li>
+      <li>If small specks appear, choose <b>Simple</b> detail. If parts go missing, choose <b>Fine</b>.</li>
+      <li>Thin parts narrower than about 1.5 mm don't sew well. Make the design bigger, or use the black outline instead.</li>
+      <li>Thread colours are named from Brother's standard thread chart, which is what the machine shows on its screen.</li>
+    </ul>
+    <h3>Install on the iPad</h3>
+    <p>In Safari, tap the Share button, then <b>Add to Home Screen</b>. It then opens like an app.</p>
+  </div>
+</section>
+</main>
+
+<dialog id="pick"><h2 style="margin:0 0 10px">Choose a thread</h2><div class="pal" id="pal"></div>
+  <p style="margin:14px 0 0"><button class="big alt" id="pclose">Cancel</button></p></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="emb-core.js"></script>
+<script src="digitize.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const PEC = EmbCore.PEC;
+const HOOPS = [[100,100,'100 × 100 mm (4 × 4 in)'],[130,180,'130 × 180 mm (5 × 7 in)'],[160,260,'160 × 260 mm (6 × 10 in)'],[200,200,'200 × 200 mm (8 × 8 in)'],[200,300,'200 × 300 mm (8 × 12 in)'],[240,360,'240 × 360 mm (9.5 × 14 in)']];
+const store = (() => { try { return JSON.parse(localStorage.getItem('pes-settings') || '{}'); } catch (e) { return {}; } })();
+const S = Object.assign({ hoop: 0, width: 90, colors: 4, bg: true, detail: 2, angle: 45, dens: 0.42, ul: true, ol: false }, store);
+const keep = () => { try { localStorage.setItem('pes-settings', JSON.stringify(S)); } catch (e) {} };
+let img = null, result = null, blocks1 = null, blocks2 = null, view = 'stitch', baseName1 = 'Design';
+
+// downloads: inside Claude the page must ask the host; elsewhere a normal download works
+let dlCap = null;
+const dlReady = (async () => { try { if (window.claude && claude.use) dlCap = await claude.use('downloads'); } catch (e) {} })();
+dlReady.then(() => { if (dlCap) { $('ziptip').hidden = false; ['savehint1', 'savehint2'].forEach(i => $(i).textContent = 'Saves a small .zip holding the PES file. Tap it in Files to open it.'); } });
+
+const toast = (t, ms = 5000) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms); };
+
+// tabs
+['pic', 'conv', 'help'].forEach(k => $('t-' + k).onclick = () => {
+  ['pic', 'conv', 'help'].forEach(j => { $('t-' + j).setAttribute('aria-selected', j === k); $('p-' + j).hidden = j !== k; });
+  if (k === 'pic') draw1(); if (k === 'conv') draw2();
+});
+
+// controls
+HOOPS.forEach((h, i) => { const o = document.createElement('option'); o.value = i; o.textContent = h[2]; $('hoop').appendChild(o); });
+$('hoop').value = S.hoop;
+const segInit = (id, key, num = true) => { const el = $(id); el.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.v === +S[key])); b.onclick = () => { S[key] = num ? +b.dataset.v : b.dataset.v; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); changed(); }; }); };
+segInit('detail', 'detail'); segInit('angle', 'angle'); segInit('dens', 'dens');
+$('bg').checked = S.bg; $('ul').checked = S.ul; $('ol').checked = S.ol;
+$('bg').onchange = e => { S.bg = e.target.checked; changed(); };
+$('ul').onchange = e => { S.ul = e.target.checked; changed(); };
+$('ol').onchange = e => { S.ol = e.target.checked; changed(); };
+$('hoop').onchange = e => { S.hoop = +e.target.value; fitWidth(); changed(); };
+const maxWidth = () => { const h = HOOPS[S.hoop]; const ar = img ? img.width / img.height : 1; return Math.floor(Math.min(h[0] - 10, (h[1] - 10) * ar)); };
+const fitWidth = () => { S.width = Math.max(20, Math.min(S.width, maxWidth())); };
+const step = (d) => { S.width = Math.max(20, Math.min(maxWidth(), S.width + d)); changed(); };
+$('w-').onclick = () => step(-5); $('w+').onclick = () => step(5);
+$('c-').onclick = () => { S.colors = Math.max(1, S.colors - 1); changed(); };
+$('c+').onclick = () => { S.colors = Math.min(10, S.colors + 1); changed(); };
+const labels = () => {
+  $('wout').textContent = S.width + ' mm'; $('cout').textContent = S.colors;
+  $('chint').textContent = S.colors === 1 ? 'One thread, so no thread changes.' : `Up to ${S.colors} threads, so at most ${S.colors - 1} thread change${S.colors > 2 ? 's' : ''}.`;
+};
+
+let timer = null;
+function changed() { labels(); keep(); if (!img) return; clearTimeout(timer); $('busy1').style.display = 'grid'; timer = setTimeout(run, 350); }
+
+$('pick1').onclick = () => $('file1').click();
+$('file1').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  baseName1 = cleanName(f.name); $('name1').value = baseName1;
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { img = im; $('empty1').hidden = true; $('view1').hidden = false; fitWidth(); changed(); };
+  im.onerror = () => toast('That picture could not be opened. Try a JPG or PNG.');
+  im.src = url; e.target.value = '';
+};
+const cleanName = n => (n.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 8) || 'Design');
+
+function run() {
+  const h = HOOPS[S.hoop], wmm = S.width, hmm = wmm * img.height / img.width;
+  const px = Math.max(0.3, Math.max(wmm, hmm) / 650);
+  const W = Math.max(8, Math.round(wmm / px)), H = Math.max(8, Math.round(hmm / px));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, W, H);
+  const data = g.getImageData(0, 0, W, H);
+  try {
+    result = Digitize.digitize({ width: W, height: H, data: data.data }, { colors: S.colors, removeBg: S.bg, angle: S.angle, spacingMM: S.dens, stitchMM: 3.5, underlay: S.ul, outline: S.ol ? 20 : 0, detail: S.detail, px });
+    blocks1 = result.blocks; blocks1.maxStitch = 70; // 7 mm: long loose stitches catch and pull
+  } catch (err) { console.error(err); toast('Something went wrong with that picture.'); blocks1 = null; }
+  $('busy1').style.display = 'none';
+  draw1(); threads(blocks1, 'threads1', 'tcard1', draw1); facts(blocks1, 'facts1'); $('save1').disabled = !(blocks1 && blocks1.length);
+}
+
+// ---------- drawing ----------
+function sizeCanvas(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); return cv.getContext('2d'); }
+function hoopFrame(g, cv, hw, hh) {
+  const pad = 26 * (window.devicePixelRatio || 1), s = Math.min((cv.width - pad * 2) / hw, (cv.height - pad * 2) / hh);
+  const ox = cv.width / 2, oy = cv.height / 2, w = hw * s, hgt = hh * s, r = Math.min(w, hgt) * 0.12;
+  g.save(); g.beginPath(); g.roundRect(ox - w / 2 - 12, oy - hgt / 2 - 12, w + 24, hgt + 24, r + 12); g.fillStyle = '#c9a36b'; g.fill();
+  g.beginPath(); g.roundRect(ox - w / 2 - 4, oy - hgt / 2 - 4, w + 8, hgt + 8, r + 4); g.fillStyle = '#a57d45'; g.fill();
+  g.beginPath(); g.roundRect(ox - w / 2, oy - hgt / 2, w, hgt, r); g.fillStyle = '#efe9dc'; g.fill(); g.clip();
+  g.strokeStyle = 'rgba(0,0,0,.035)'; g.lineWidth = 1; for (let x = ox - w / 2; x < ox + w / 2; x += 3) { g.beginPath(); g.moveTo(x, oy - hgt / 2); g.lineTo(x, oy + hgt / 2); g.stroke(); }
+  g.strokeStyle = 'rgba(0,0,0,.12)'; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(ox, oy - hgt / 2); g.lineTo(ox, oy + hgt / 2); g.moveTo(ox - w / 2, oy); g.lineTo(ox + w / 2, oy); g.stroke(); g.setLineDash([]);
+  return { s: s / 10, ox, oy }; // per 0.1 mm
+}
+function drawStitches(g, f, blocks) {
+  const lw = Math.max(1, 4 * f.s);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  blocks.forEach(b => {
+    const [r, gg, bb] = PEC[b.pec];
+    g.strokeStyle = `rgb(${r},${gg},${bb})`; g.lineWidth = lw; g.beginPath();
+    b.runs.forEach(run => { run.forEach((p, i) => { const x = f.ox + p[0] * f.s, y = f.oy + p[1] * f.s; i ? g.lineTo(x, y) : g.moveTo(x, y); }); });
+    g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = lw * 0.35; g.stroke();
+  });
+}
+function draw1() {
+  const cv = $('cv1'); if ($('p-pic').hidden) return; const g = sizeCanvas(cv); const h = HOOPS[S.hoop];
+  const f = hoopFrame(g, cv, h[0], h[1]);
+  if (img && view === 'pic') { const w = S.width * 10 * f.s, hh = w * img.height / img.width; g.drawImage(img, f.ox - w / 2, f.oy - hh / 2, w, hh); }
+  else if (blocks1) drawStitches(g, f, blocks1);
+  g.restore();
+}
+function draw2() {
+  const cv = $('cv2'); if ($('p-conv').hidden) return; const g = sizeCanvas(cv);
+  let hw = 100, hh = 100;
+  if (blocks2) { const e = ext(blocks2); hw = Math.max(100, Math.ceil((e[2] - e[0]) / 10) + 10); hh = Math.max(100, Math.ceil((e[3] - e[1]) / 10) + 10); }
+  const f = hoopFrame(g, cv, hw, hh); if (blocks2) drawStitches(g, f, blocks2); g.restore();
+}
+$('view1').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; $('view1').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); draw1(); });
+const ro = new ResizeObserver(() => { draw1(); draw2(); }); ro.observe($('fig1')); ro.observe($('cv2'));
+
+function ext(blocks) { const all = []; blocks.forEach(b => b.runs.forEach(r => r.forEach(p => all.push(p)))); return EmbCore.bounds(all); }
+function facts(blocks, id) {
+  if (!blocks || !blocks.length) { $(id).textContent = ''; return; }
+  const { cmds, threads } = EmbCore.toCommands(blocks, blocks.maxStitch);
+  const n = cmds.filter(c => c[2] === EmbCore.STITCH).length, e = EmbCore.bounds(cmds);
+  const mins = Math.max(1, Math.round(n / 600 + (threads.length - 1) * 0.75));
+  const span = t => `<span>${t}</span>`;
+  $(id).innerHTML = [span(n.toLocaleString() + ' stitches'), span(threads.length + (threads.length === 1 ? ' thread' : ' threads')), span(Math.round((e[2] - e[0]) / 10) + ' × ' + Math.round((e[3] - e[1]) / 10) + ' mm'), span('about ' + mins + ' min to sew')].join(' · ');
+}
+function threads(blocks, listId, cardId, redraw) {
+  const ol = $(listId); ol.innerHTML = '';
+  $(cardId).hidden = !(blocks && blocks.length); if (!blocks) return;
+  blocks.forEach(b => {
+    const li = document.createElement('li'), sw = document.createElement('button'), nm = document.createElement('span');
+    sw.className = 'sw'; sw.style.background = `rgb(${PEC[b.pec].slice(0, 3)})`; sw.setAttribute('aria-label', 'Change thread ' + PEC[b.pec][3]);
+    nm.className = 'nm'; nm.textContent = PEC[b.pec][3];
+    const sm = document.createElement('small'); sm.textContent = b.outline ? 'Outline' : (b.area ? Math.round(b.area / 100) + ' cm² of stitching' : ''); nm.appendChild(sm);
+    sw.onclick = () => choose(b.pec, v => { b.pec = v; threads(blocks, listId, cardId, redraw); redraw(); });
+    li.append(sw, nm); ol.appendChild(li);
+  });
+}
+let pickCb = null;
+PEC.forEach((t, i) => { if (!i) return; const b = document.createElement('button'); b.innerHTML = '<i></i><span></span>'; b.firstChild.style.background = `rgb(${t.slice(0, 3)})`; b.lastChild.textContent = t[3]; b.onclick = () => { $('pick').close(); if (pickCb) pickCb(i); }; $('pal').appendChild(b); });
+function choose(cur, cb) { pickCb = cb; $('pick').showModal(); }
+$('pclose').onclick = () => $('pick').close();
+
+// ---------- convert tab ----------
+$('pick2').onclick = () => $('file2').click();
+$('file2').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  const ext2 = f.name.split('.').pop().toLowerCase(), buf = await f.arrayBuffer();
+  try {
+    blocks2 = ext2 === 'dst' ? EmbCore.readDst(buf) : ext2 === 'jef' ? EmbCore.readJef(buf) : ext2 === 'exp' ? EmbCore.readExp(buf) : null;
+    if (!blocks2) { toast('Please choose a DST, JEF or EXP file.'); return; }
+    if (!blocks2.length) { blocks2 = null; toast('No stitches were found in that file.'); return; }
+  } catch (err) { console.error(err); blocks2 = null; toast('That file could not be read.'); return; }
+  $('name2').value = cleanName(f.name); $('empty2').hidden = true;
+  draw2(); threads(blocks2, 'threads2', 'tcard2', draw2); facts(blocks2, 'facts2'); $('save2').disabled = false;
+  const e2 = ext(blocks2); if ((e2[2] - e2[0]) > 2400 || (e2[3] - e2[1]) > 3600) toast('This design is very large. Check it fits your hoop.');
+};
+
+// ---------- saving ----------
+async function save(blocks, nameEl, btn) {
+  if (!blocks) return;
+  const name = cleanName(nameEl.value), { cmds, threads } = EmbCore.toCommands(blocks, blocks.maxStitch), bytes = EmbCore.writePes(cmds, threads, name);
+  btn.disabled = true;
+  try {
+    await Promise.race([dlReady, new Promise(r => setTimeout(r, 1500))]);
+    if (dlCap) {
+      const z = EmbCore.zip([{ name: name + '.pes', data: bytes }]);
+      try { await dlCap.save({ filename: name + '.zip', data: z }); toast('Saved ' + name + '.zip. Tap it in Files to get ' + name + '.pes.'); }
+      catch (err) { toast(err && err.code === 'declined' ? 'Not saved.' : 'Saving is not possible here. Open this page in Safari instead.'); }
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })); a.download = name + '.pes';
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      toast('Saved ' + name + '.pes to Downloads.');
+    }
+  } finally { btn.disabled = false; }
+}
+$('save1').onclick = () => save(blocks1, $('name1'), $('save1'));
+$('save2').onclick = () => save(blocks2, $('name2'), $('save2'));
+
+labels(); draw1();
+try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+}
+</script>
+</body>
+</html>
