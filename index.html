@@ -83,6 +83,15 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .note{background:light-dark(#fff6d9,#3a3214);border-radius:14px;padding:12px 14px;font-size:16px}
 .help h3{font-size:19px;margin:16px 0 4px}
 .help p,.help li{color:var(--ink);max-width:68ch}
+.instr{float:right;font:inherit;font-weight:800;font-size:19px;background:#fff;color:var(--teal);border:0;border-radius:14px;min-height:52px;padding:0 20px;cursor:pointer;margin:0 0 10px 12px}
+#instr{max-width:min(760px,96vw);width:100%;padding:0}
+#instr .ihead{position:sticky;top:0;background:var(--card);padding:16px 18px 10px;border-bottom:1px solid var(--line);z-index:1}
+#instr .ihead h2{margin:0 0 10px;font-size:26px}
+#instr .ibody{padding:4px 22px 20px}
+#instr h3{font-size:21px;margin:22px 0 6px;color:var(--teal2)}
+#instr ol{padding-left:1.4em}#instr li{margin:8px 0}
+#instr .part{border-left:6px solid var(--pink);padding-left:12px;margin-top:22px}
+#instr .tip{background:light-dark(#eef6f7,#1f3236);border-radius:12px;padding:10px 14px;font-size:16px}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -90,10 +99,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, or convert a design file to PES. <span style="opacity:.75;white-space:nowrap">Version 2</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 3</span></p>
+  <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
     <button class="tab" role="tab" id="t-conv" aria-selected="false">Convert a design file</button>
+    <button class="tab" role="tab" id="t-cut" aria-selected="false">Cut file for ScanNCut</button>
     <button class="tab" role="tab" id="t-help" aria-selected="false">Help</button>
   </div>
 </header>
@@ -181,6 +192,54 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   </div>
 </section>
 
+<section id="p-cut" class="grid" hidden>
+  <div class="stage">
+    <div class="fig" id="fig3"><canvas id="cv3"></canvas>
+      <div class="empty" id="empty3"><div><b>Your cut lines will appear here</b>Choose a picture to start.</div></div>
+    </div>
+    <div class="busy" id="busy3">Tracing the shapes…</div>
+    <p class="facts" id="facts3"></p>
+  </div>
+  <div>
+    <div class="card">
+      <h2><span class="step">1</span>Choose a picture</h2>
+      <input type="file" id="file3" accept="image/*" hidden>
+      <button class="big" id="pick3">Choose a picture</button>
+      <p class="hint" style="margin:10px 0 0">Bold shapes cut best: silhouettes, logos, clip art and lettering.</p>
+    </div>
+    <div class="card">
+      <h2><span class="step">2</span>Adjust</h2>
+      <div class="row"><span>What to cut</span><div class="seg" id="cmode"><button data-v="outline" aria-pressed="true">Outline only</button><button data-v="layers">Layers by colour</button></div></div>
+      <p class="hint" id="cmodehint">One shape around the whole picture.</p>
+      <div class="row"><span>Width</span>
+        <div class="stepper"><button id="cw-" aria-label="Smaller">−</button><output id="cwout">100 mm</output><button id="cw+" aria-label="Bigger">+</button></div></div>
+      <div class="row" id="ccolrow" hidden><span>Colours</span>
+        <div class="stepper"><button id="cc-" aria-label="Fewer colours">−</button><output id="ccout">4</output><button id="cc+" aria-label="More colours">+</button></div></div>
+      <label class="row"><span>Leave out the background</span><span class="switch"><input type="checkbox" id="cbg" checked><i></i></span></label>
+      <div class="row"><span>Smoothness</span><div class="seg" id="csmooth"><button data-v="1">Smooth</button><button data-v="2" aria-pressed="true">Normal</button><button data-v="3">Detailed</button></div></div>
+      <div class="row"><span>Border around it</span><div class="seg" id="cborder"><button data-v="0" aria-pressed="true">None</button><button data-v="1">1 mm</button><button data-v="3">3 mm</button><button data-v="5">5 mm</button></div></div>
+      <label class="row"><span>Fill in holes</span><span class="switch"><input type="checkbox" id="choles"><i></i></span></label>
+      <p class="hint">On: a letter O becomes a solid circle. Off: its middle is cut out.</p>
+    </div>
+    <div class="card">
+      <h2><span class="step">3</span>Save the cut file</h2>
+      <label class="row" style="margin-top:0"><span>Name</span><input type="text" id="name3" maxlength="30" value="Design" autocomplete="off"></label>
+      <button class="big" id="save3" disabled>Save SVG file</button>
+    </div>
+    <div class="card help">
+      <h2>Send it to the ScanNCut (CM900)</h2>
+      <p class="hint" style="margin:0 0 8px">The CM900 can't open SVG files itself, so they go through Brother's free CanvasWorkspace website first. This step needs internet.</p>
+      <ol>
+        <li>In Safari, go to <b>canvasworkspace.brother.com</b> and sign in (the first time, make a free Brother account and link the ScanNCut).</li>
+        <li>Choose <b>Import</b> (the folder button), then pick the SVG file from <b>Downloads</b>.</li>
+        <li>Check the size on the mat, then press <b>Transfer</b> to send it to the ScanNCut over Wi‑Fi.</li>
+        <li>On the ScanNCut, tap the Wi‑Fi data button on the home screen, choose the design and cut.</li>
+      </ol>
+      <p class="hint">Or in CanvasWorkspace choose <b>Export / Download FCM</b> and copy it to a USB stick for the machine.</p>
+    </div>
+  </div>
+</section>
+
 <section id="p-help" class="help" hidden>
   <div class="card">
     <h2>Getting the design onto the machine</h2>
@@ -207,12 +266,101 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 </section>
 </main>
 
+
+<dialog id="instr" aria-labelledby="instrTitle">
+  <div class="ihead">
+    <h2 id="instrTitle">Instructions</h2>
+    <div class="seg" id="iseg"><button data-v="emb" aria-pressed="true">Embroidery machine</button><button data-v="cut" aria-pressed="false">ScanNCut</button></div>
+  </div>
+  <div class="ibody">
+  <div id="i-emb">
+    <p>From a picture on the internet to stitches on your <b>Brother Innov‑is V3</b>. You need the iPad, a USB stick, and a USB adaptor for the iPad if its socket is different from the stick's.</p>
+    <div class="part"><h3>Part 1: Save a picture from the internet</h3>
+    <ol>
+      <li>In Safari, find the picture you like. Simple pictures with a few flat colours work best (cartoons, logos, clip art).</li>
+      <li>Press and hold your finger on the picture until a menu appears.</li>
+      <li>Tap <b>Save to Photos</b> (or <b>Save to Files</b>).</li>
+    </ol></div>
+    <div class="part"><h3>Part 2: Make the embroidery file in this app</h3>
+    <ol>
+      <li>Open this app from its icon on the Home Screen. Check it says the newest version under the title.</li>
+      <li>Make sure you are on the <b>From a picture</b> tab.</li>
+      <li>Tap <b>Choose a picture</b>, then <b>Photo Library</b> (or <b>Choose File</b> if you saved it to Files). Tap the picture.</li>
+      <li>Under <b>Hoop</b>, choose the hoop you will use.</li>
+      <li>Use <b>−</b> and <b>+</b> to set the <b>Design width</b>.</li>
+      <li>Set <b>Thread colours</b>. Fewer colours means fewer thread changes. The list under <b>Threads, in sewing order</b> shows which threads you will need. Tap a colour to swap it for one you have.</li>
+      <li>Look at the picture in the hoop. If there are little specks, choose <b>Simple</b> detail. If parts are missing, choose <b>Fine</b>.</li>
+      <li>Type a short <b>Name</b> (up to 8 letters), then tap <b>Save PES file</b>.</li>
+      <li>If the iPad asks <b>Do you want to download…?</b>, tap <b>Download</b>. The file goes to the <b>Files</b> app, in the <b>Downloads</b> folder.</li>
+    </ol></div>
+    <div class="part"><h3>Part 3: Copy the file to the USB stick</h3>
+    <ol>
+      <li>Plug the USB stick into the iPad (using the adaptor if needed).</li>
+      <li>Open the <b>Files</b> app (blue folder icon). Tap <b>Browse</b> at the bottom, or look at the list on the left.</li>
+      <li>Tap <b>Downloads</b>. Find your file: it ends in <b>.pes</b>.</li>
+      <li>Press and hold the file, then tap <b>Copy</b>.</li>
+      <li>Go back to <b>Browse</b> and tap the USB stick. It is listed under <b>Locations</b>, often with a name like "USB" or "UNTITLED".</li>
+      <li>Press and hold an empty space in the stick's window, then tap <b>Paste</b>.</li>
+      <li>Wait a few seconds, then unplug the stick.</li>
+    </ol>
+    <p class="tip">If the file ends in <b>.zip</b> instead, tap it once in Files and a folder with the .pes file appears. Copy that .pes file.</p></div>
+    <div class="part"><h3>Part 4: Load it on the Innov‑is V3</h3>
+    <ol>
+      <li>Fit the embroidery unit and turn the machine on.</li>
+      <li>Plug the USB stick into the machine's USB port, on the right‑hand side.</li>
+      <li>On the screen, go to embroidery pattern selection and tap the key with the <b>USB</b> symbol.</li>
+      <li>Tap your design (it shows a small picture and the name you typed), then tap <b>Set</b>.</li>
+      <li>Check the size and position on the screen, then tap <b>Embroidery</b> (or <b>Edit End</b>).</li>
+      <li>Hoop fabric with stabiliser, attach the hoop, and thread the first colour shown on the screen.</li>
+      <li>Press the start/stop button. The machine stops when it is time to change thread, and shows the next colour.</li>
+    </ol>
+    <p class="tip">Always try a new design on a spare piece of fabric first. Button names can differ slightly; the machine's manual (the "Embroidery" chapter) shows the exact screens.</p></div>
+  </div>
+  <div id="i-cut" hidden>
+    <p>From a picture on the internet to a cut shape on your <b>ScanNCut CM900</b>. The CM900 can't open SVG files itself, so they go through Brother's free <b>CanvasWorkspace</b> website, which needs internet.</p>
+    <div class="part"><h3>Part 1: Save a picture from the internet</h3>
+    <ol>
+      <li>In Safari, find the picture. Bold shapes, silhouettes and simple clip art cut best.</li>
+      <li>Press and hold the picture, then tap <b>Save to Photos</b> (or <b>Save to Files</b>).</li>
+    </ol></div>
+    <div class="part"><h3>Part 2: Make the cut file in this app</h3>
+    <ol>
+      <li>Open this app and tap the <b>Cut file for ScanNCut</b> tab.</li>
+      <li>Tap <b>Choose a picture</b> and pick your picture.</li>
+      <li>Under <b>What to cut</b>, choose <b>Outline only</b> for one shape, or <b>Layers by colour</b> for a separate piece in each colour.</li>
+      <li>Set the <b>Width</b> with <b>−</b> and <b>+</b>. The grey square is the 12 × 12 inch mat; the pink lines are where it will cut.</li>
+      <li>Choose <b>Smoothness</b>: <b>Smooth</b> for gentle curves, <b>Detailed</b> to keep small parts.</li>
+      <li>Add a <b>Border</b> if you want a slightly bigger outline, for example for a backing layer.</li>
+      <li>Type a <b>Name</b> and tap <b>Save SVG file</b>. If asked, tap <b>Download</b>. It goes to <b>Files › Downloads</b>.</li>
+    </ol></div>
+    <div class="part"><h3>Part 3: First time only, set up CanvasWorkspace</h3>
+    <ol>
+      <li>In Safari, go to <b>canvasworkspace.brother.com</b>.</li>
+      <li>Tap <b>Login</b>, then create a free Brother account (or sign in if you have one).</li>
+      <li>Connect the ScanNCut to your home Wi‑Fi from its settings (spanner button), then follow CanvasWorkspace's steps to <b>register</b> the machine. The ScanNCut shows a code to type in. This only needs doing once.</li>
+    </ol></div>
+    <div class="part"><h3>Part 4: Send the design to the ScanNCut</h3>
+    <ol>
+      <li>Open <b>canvasworkspace.brother.com</b> in Safari and sign in.</li>
+      <li>Start a new project, then use <b>Import</b> (the folder/upload button) and choose your <b>.svg</b> file from <b>Downloads</b>.</li>
+      <li>Check it sits inside the mat and the size looks right.</li>
+      <li>Tap <b>Transfer</b> (sometimes under <b>Download</b>) to send it to the ScanNCut over Wi‑Fi.</li>
+      <li>On the ScanNCut home screen, tap the wireless data button, choose the design and tap <b>OK</b>.</li>
+      <li>Put your material on the mat, load the mat, and follow the screen to cut.</li>
+    </ol>
+    <p class="tip">No Wi‑Fi on the machine? In CanvasWorkspace choose to save or export an <b>FCM</b> file instead. Copy it to a USB stick with the Files app (same as Part 3 of the embroidery instructions), plug the stick into the ScanNCut, and open it from the USB option on its pattern screen.</p>
+    <p class="tip">Do a test cut on scrap paper first. CanvasWorkspace's own help pages show its buttons if they look different.</p></div>
+  </div>
+  <p style="margin-top:20px"><button class="big alt" id="instrClose">Close</button></p>
+  </div>
+</dialog>
 <dialog id="pick"><h2 style="margin:0 0 10px">Choose a thread</h2><div class="pal" id="pal"></div>
   <p style="margin:14px 0 0"><button class="big alt" id="pclose">Cancel</button></p></dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="emb-core.js"></script>
 <script src="digitize.js"></script>
+<script src="trace.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -231,9 +379,9 @@ dlReady.then(() => { if (dlCap) { $('ziptip').hidden = false; ['savehint1', 'sav
 const toast = (t, ms = 5000) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms); };
 
 // tabs
-['pic', 'conv', 'help'].forEach(k => $('t-' + k).onclick = () => {
-  ['pic', 'conv', 'help'].forEach(j => { $('t-' + j).setAttribute('aria-selected', j === k); $('p-' + j).hidden = j !== k; });
-  if (k === 'pic') draw1(); if (k === 'conv') draw2();
+['pic', 'conv', 'cut', 'help'].forEach(k => $('t-' + k).onclick = () => {
+  ['pic', 'conv', 'cut', 'help'].forEach(j => { $('t-' + j).setAttribute('aria-selected', j === k); $('p-' + j).hidden = j !== k; });
+  if (k === 'pic') draw1(); if (k === 'conv') draw2(); if (k === 'cut') draw3();
 });
 
 // controls
@@ -324,7 +472,7 @@ function draw2() {
   const f = hoopFrame(g, cv, hw, hh); if (blocks2) drawStitches(g, f, blocks2); g.restore();
 }
 $('view1').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; $('view1').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); draw1(); });
-const ro = new ResizeObserver(() => { draw1(); draw2(); }); ro.observe($('fig1')); ro.observe($('cv2'));
+const ro = new ResizeObserver(() => { draw1(); draw2(); draw3(); }); ro.observe($('fig1')); ro.observe($('cv2')); ro.observe($('fig3'));
 
 function ext(blocks) { const all = []; blocks.forEach(b => b.runs.forEach(r => r.forEach(p => all.push(p)))); return EmbCore.bounds(all); }
 function facts(blocks, id) {
@@ -351,6 +499,10 @@ let pickCb = null;
 PEC.forEach((t, i) => { if (!i) return; const b = document.createElement('button'); b.innerHTML = '<i></i><span></span>'; b.firstChild.style.background = `rgb(${t.slice(0, 3)})`; b.lastChild.textContent = t[3]; b.onclick = () => { $('pick').close(); if (pickCb) pickCb(i); }; $('pal').appendChild(b); });
 function choose(cur, cb) { pickCb = cb; $('pick').showModal(); }
 $('pclose').onclick = () => $('pick').close();
+$('instrBtn').onclick = () => { const cutTab = !$('p-cut').hidden; showI(cutTab ? 'cut' : 'emb'); $('instr').showModal(); };
+$('instrClose').onclick = () => $('instr').close();
+function showI(v) { $('i-emb').hidden = v !== 'emb'; $('i-cut').hidden = v !== 'cut'; $('iseg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); }
+$('iseg').querySelectorAll('button').forEach(b => b.onclick = () => showI(b.dataset.v));
 
 // ---------- convert tab ----------
 $('pick2').onclick = () => $('file2').click();
@@ -387,6 +539,67 @@ async function save(blocks, nameEl, btn) {
 }
 $('save1').onclick = () => save(blocks1, $('name1'), $('save1'));
 $('save2').onclick = () => save(blocks2, $('name2'), $('save2'));
+
+// ---------- cut file (SVG) tab ----------
+const C = Object.assign({ mode: 'outline', width: 100, colors: 4, bg: true, smooth: 2, border: 0, holes: false }, store.cut || {});
+let img3 = null, cut = null, t3 = null;
+const keep3 = () => { S.cut = C; keep(); };
+const MAT = 305;
+const cutSeg = (id, key, num) => { const el = $(id); el.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(String(b.dataset.v) === String(C[key]))); b.onclick = () => { C[key] = num ? +b.dataset.v : b.dataset.v; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); changed3(); }; }); };
+cutSeg('cmode', 'mode', false); cutSeg('csmooth', 'smooth', true); cutSeg('cborder', 'border', true);
+$('cbg').checked = C.bg; $('choles').checked = C.holes;
+$('cbg').onchange = e => { C.bg = e.target.checked; changed3(); };
+$('choles').onchange = e => { C.holes = e.target.checked; changed3(); };
+const cmax = () => { const ar = img3 ? img3.width / img3.height : 1; return Math.floor(Math.min(MAT - 15, (MAT - 15) * ar)); };
+$('cw-').onclick = () => { C.width = Math.max(20, C.width - 10); changed3(); };
+$('cw+').onclick = () => { C.width = Math.min(cmax(), C.width + 10); changed3(); };
+$('cc-').onclick = () => { C.colors = Math.max(1, C.colors - 1); changed3(); };
+$('cc+').onclick = () => { C.colors = Math.min(10, C.colors + 1); changed3(); };
+function labels3() {
+  $('cwout').textContent = C.width + ' mm'; $('ccout').textContent = C.colors; $('ccolrow').hidden = C.mode !== 'layers';
+  $('cmodehint').textContent = C.mode === 'layers' ? 'A separate piece for each colour, to cut from different card and stack.' : 'One shape around the whole picture.';
+}
+function changed3() { labels3(); keep3(); if (!img3) return; clearTimeout(t3); $('busy3').style.display = 'grid'; t3 = setTimeout(run3, 350); }
+$('pick3').onclick = () => $('file3').click();
+$('file3').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('name3').value = f.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 30) || 'Design';
+  const im = new Image(); im.onload = () => { img3 = im; $('empty3').hidden = true; C.width = Math.min(C.width, cmax()); changed3(); };
+  im.onerror = () => toast('That picture could not be opened. Try a JPG or PNG.'); im.src = URL.createObjectURL(f); e.target.value = '';
+};
+function run3() {
+  const wmm = C.width, hmm = wmm * img3.height / img3.width, px = Math.max(0.15, Math.max(wmm, hmm) / 900);
+  const W = Math.max(8, Math.round(wmm / px)), H = Math.max(8, Math.round(hmm / px));
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(img3, 0, 0, W, H);
+  try { cut = Trace.trace({ width: W, height: H, data: g.getImageData(0, 0, W, H).data }, { mode: C.mode, colors: C.colors, removeBg: C.bg, smooth: C.smooth, border: C.border, fillHoles: C.holes, px }); }
+  catch (err) { console.error(err); cut = null; toast('Something went wrong with that picture.'); }
+  $('busy3').style.display = 'none'; draw3();
+  const ok = cut && cut.layers.length; $('save3').disabled = !ok;
+  $('facts3').innerHTML = ok ? [cut.layers.length + (cut.layers.length === 1 ? ' piece' : ' pieces'), cut.layers.reduce((s, l) => s + l.count, 0) + ' cut lines', Math.round(cut.W * cut.px) + ' × ' + Math.round(cut.H * cut.px) + ' mm'].map(t => '<span>' + t + '</span>').join(' · ') : '';
+  if (ok && (cut.W * cut.px > MAT - 5 || cut.H * cut.px > MAT - 5)) toast('This is bigger than a 12 × 12 in mat. Make it smaller.');
+}
+function draw3() {
+  const cv = $('cv3'); if ($('p-cut').hidden) return; const g = sizeCanvas(cv), d = window.devicePixelRatio || 1;
+  const pad = 20 * d, s = Math.min(cv.width - pad * 2, cv.height - pad * 2) / MAT, ox = (cv.width - MAT * s) / 2, oy = (cv.height - MAT * s) / 2;
+  g.fillStyle = '#e9ecec'; g.beginPath(); g.roundRect(ox - 8 * d, oy - 8 * d, MAT * s + 16 * d, MAT * s + 16 * d, 10 * d); g.fill();
+  g.fillStyle = '#ffffff'; g.fillRect(ox, oy, MAT * s, MAT * s);
+  g.strokeStyle = 'rgba(15,76,92,.18)'; g.lineWidth = 1; for (let i = 0; i <= 12; i++) { const v = i * 25.4 * s; g.beginPath(); g.moveTo(ox + v, oy); g.lineTo(ox + v, oy + MAT * s); g.moveTo(ox, oy + v); g.lineTo(ox + MAT * s, oy + v); g.stroke(); }
+  if (!cut || !cut.layers.length) return;
+  const w = cut.W * cut.px, h = cut.H * cut.px;
+  g.save(); g.translate(ox + (MAT - w) / 2 * s, oy + (MAT - h) / 2 * s); g.scale(s, s);
+  cut.layers.forEach(l => { const p = new Path2D(l.d); g.fillStyle = Trace.hex(l.rgb); g.globalAlpha = C.mode === 'outline' ? 0.25 : 0.9; g.fill(p, 'evenodd'); g.globalAlpha = 1; g.strokeStyle = '#c81f63'; g.lineJoin = 'round'; g.lineWidth = 1.5 * d / s; g.stroke(p); });
+  g.restore();
+}
+$('save3').onclick = async () => {
+  if (!cut) return; const name = ($('name3').value.replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'Design'), svg = Trace.toSvg(cut, name);
+  $('save3').disabled = true;
+  try {
+    await Promise.race([dlReady, new Promise(r => setTimeout(r, 1500))]);
+    if (dlCap) { try { await dlCap.save({ filename: name + '.svg', data: svg }); toast('Saved ' + name + '.svg.'); } catch (err) { toast(err && err.code === 'declined' ? 'Not saved.' : 'Saving is not possible here. Open this page in Safari instead.'); } }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = name + '.svg'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); toast('Saved ' + name + '.svg to Downloads.'); }
+  } finally { $('save3').disabled = false; }
+};
+labels3();
 
 labels(); draw1();
 try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}

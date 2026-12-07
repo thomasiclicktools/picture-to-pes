@@ -254,6 +254,7 @@
     // order: biggest areas first, small details on top
     var area = {}; for (p = 0; p < N; p++) if (lab[p] !== BG) area[lab[p]] = (area[lab[p]] || 0) + 1;
     labels = Object.keys(area).map(Number).sort(function (a, b) { return area[b] - area[a]; });
+    if (opts.segmentOnly) return { labels: lab, W: W, H: H, order: labels, area: area };
 
     var px = opts.px, spacing = opts.spacingMM / px, stitch = opts.stitchMM / px;
     var order = {}; labels.forEach(function (l, i) { order[l] = i; });
@@ -316,6 +317,6 @@
     return { blocks: blocks.filter(function (b) { return b.runs.length; }), labels: lab, W: W, H: H };
   }
 
-  var api = { digitize: digitize };
+  var api = { digitize: digitize, contours: contours, smooth: smooth };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Digitize = api;
 })(this);
