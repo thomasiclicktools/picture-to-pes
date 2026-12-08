@@ -54,6 +54,23 @@ label.row,.row{display:flex;align-items:center;justify-content:space-between;gap
 .stepper{display:flex;align-items:center;gap:6px}
 .stepper button{width:52px;height:52px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:28px;font-weight:800;cursor:pointer}
 .stepper output{min-width:3.2em;text-align:center;font-size:22px;font-weight:800}
+.stepper .mm{display:flex;align-items:center;gap:4px;font-weight:800;font-size:18px}
+.stepper .mm input{width:3.6em;font:inherit;font-size:22px;font-weight:800;text-align:center;min-height:52px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 4px;-moz-appearance:textfield}
+.stepper .mm input::-webkit-inner-spin-button{display:none}
+.taphint{color:#d6e6e8;text-align:center;font-size:15px;margin:2px 0 0}
+#cv1.tappable{cursor:pointer}
+.ed{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border-radius:0;padding:0;display:none;flex-direction:column;background:#12191b;color:#fff}
+.ed[open]{display:flex}
+.ed .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px}
+.ed .bar button,.ed .bar .seg button{font:inherit;font-weight:800;min-height:52px;padding:0 16px;border-radius:14px;border:2px solid #3b4a4d;background:#1b2427;color:#fff;cursor:pointer}
+.ed .bar .seg{border-color:#3b4a4d}.ed .bar .seg button{border:0;border-radius:0}
+.ed .bar .seg button[aria-pressed=true]{background:var(--teal2,#1b7f8c)}
+.ed .bar .go{background:var(--pink);border-color:var(--pink)}
+.ed .area{flex:1;position:relative;min-height:0}
+.ed canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.ed .tip{text-align:center;color:#b9c9cb;font-size:16px;margin:0 10px 6px}
+.shapes{margin-top:8px;font-size:16px;color:var(--soft)}
+.shapes button{font:inherit;font-weight:700;border:0;background:none;color:var(--pink);text-decoration:underline;cursor:pointer;padding:4px}
 .hint{color:var(--soft);font-size:16px;margin:-6px 0 6px}
 select,input[type=text]{font:inherit;font-size:18px;min-height:52px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px;max-width:100%}
 input[type=text]{width:100%}
@@ -101,7 +118,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 4.3</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
@@ -113,7 +130,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <main>
 <section id="p-pic" class="grid">
   <div class="stage">
-    <div class="fig" id="fig1"><canvas id="cv1"></canvas>
+    <div class="fig" id="fig1"><canvas id="cv1" class="tappable"></canvas>
       <div class="empty" id="empty1"><div><b>Your design will appear here</b>Choose a picture to start.</div></div>
     </div>
     <div class="busy" id="busy1">Working out the stitches…</div>
@@ -122,19 +139,25 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <button aria-pressed="false" data-v="pic">Picture</button>
     </div>
     <p class="facts" id="facts1"></p>
+    <p class="taphint" id="taphint1" hidden>Tap any part of the stitches to choose how just that part is sewn.</p>
   </div>
   <div>
     <div class="card">
       <h2><span class="step">1</span>Choose a picture</h2>
       <input type="file" id="file1" accept="image/*" hidden>
       <button class="big" id="pick1">Choose a picture</button>
-      <p class="hint" style="margin:10px 0 0">Simple pictures work best: cartoons, logos and clip art with a few flat colours.</p>
+      <button class="big alt" id="paste1" style="margin-top:10px">Paste a picture</button>
+      <button class="big alt" id="edit1" style="margin-top:10px" hidden>Edit picture (crop, turn, rub out)</button>
+      <p class="hint" style="margin:10px 0 0">To paste: in Safari press and hold a picture, tap <b>Copy</b>, then come back and tap <b>Paste a picture</b>. Simple pictures work best: cartoons, logos and clip art with a few flat colours.</p>
     </div>
     <div class="card">
       <h2><span class="step">2</span>Adjust</h2>
       <label class="row"><span>Hoop</span><select id="hoop"></select></label>
       <div class="row"><span>Design width</span>
-        <div class="stepper"><button id="w-" aria-label="Smaller">−</button><output id="wout">90 mm</output><button id="w+" aria-label="Bigger">+</button></div></div>
+        <div class="stepper"><button id="w-" aria-label="Narrower">−</button><label class="mm"><input id="win" type="number" inputmode="numeric" min="10" aria-label="Width in mm"> mm</label><button id="w+" aria-label="Wider">+</button></div></div>
+      <div class="row"><span>Design height</span>
+        <div class="stepper"><button id="h-" aria-label="Shorter">−</button><label class="mm"><input id="hin" type="number" inputmode="numeric" min="10" aria-label="Height in mm"> mm</label><button id="h+" aria-label="Taller">+</button></div></div>
+      <p class="hint">Tap a number to type an exact size. Width and height change together.</p>
       <div class="row"><span>Thread colours</span>
         <div class="stepper"><button id="c-" aria-label="Fewer colours">−</button><output id="cout">4</output><button id="c+" aria-label="More colours">+</button></div></div>
       <p class="hint" id="chint">Up to 4 threads, so at most 3 thread changes.</p>
@@ -159,6 +182,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <h2>Threads, in sewing order</h2>
       <p class="hint" style="margin:0 0 6px">Tap a colour to swap it for a thread you have.</p>
       <ol class="threads" id="threads1"></ol>
+      <p class="shapes" id="shapes1" hidden></p>
     </div>
     <div class="card">
       <h2><span class="step">3</span>Save for the machine</h2>
@@ -359,6 +383,21 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <p style="margin-top:20px"><button class="big alt" id="instrClose">Close</button></p>
   </div>
 </dialog>
+<dialog id="edit" class="ed" aria-label="Edit picture">
+  <div class="bar">
+    <div class="seg" id="emode"><button data-v="crop" aria-pressed="true">Crop</button><button data-v="rub">Rub out</button></div>
+    <div class="seg" id="ebrush" hidden><button data-v="12">Small</button><button data-v="28" aria-pressed="true">Medium</button><button data-v="56">Large</button></div>
+    <button id="erotl" aria-label="Turn left">⟲ Turn</button><button id="erotr" aria-label="Turn right">Turn ⟳</button><button id="eflip">⇋ Flip</button>
+    <button id="eundo">Undo</button><button id="ereset">Start again</button>
+  </div>
+  <p class="tip" id="etip">Drag the corners to crop. Drag the middle to move the box.</p>
+  <div class="area"><canvas id="ecv"></canvas></div>
+  <div class="bar"><button id="ecancel">Cancel</button><button id="edone" class="go">Done</button></div>
+</dialog>
+<dialog id="shape" aria-labelledby="shapeTitle"><h2 id="shapeTitle" style="margin:0 0 6px">This part</h2>
+  <p class="hint" style="margin:0 0 12px" id="shapeSub"></p>
+  <div class="shapebtns" id="shapeBtns" style="display:grid;gap:8px"></div>
+  <button class="big alt" id="shapeClose" style="margin-top:12px">Close</button></dialog>
 <dialog id="pick"><h2 style="margin:0 0 10px">Choose a thread</h2><div class="pal" id="pal"></div>
   <p style="margin:14px 0 0"><button class="big alt" id="pclose">Cancel</button></p></dialog>
 <div class="toast" id="toast" role="status"></div>
@@ -405,10 +444,17 @@ const maxWidth = () => { const h = HOOPS[S.hoop]; const ar = img ? img.width / i
 const fitWidth = () => { S.width = Math.max(20, Math.min(S.width, maxWidth())); };
 const step = (d) => { S.width = Math.max(20, Math.min(maxWidth(), S.width + d)); changed(); };
 $('w-').onclick = () => step(-5); $('w+').onclick = () => step(5);
+const ratio = () => img ? img.height / img.width : 1;
+const setW = w => { S.width = Math.max(20, Math.min(maxWidth(), Math.round(w))); changed(); };
+$('h-').onclick = () => setW((Math.round(S.width * ratio()) - 5) / ratio());
+$('h+').onclick = () => setW((Math.round(S.width * ratio()) + 5) / ratio());
+$('win').onchange = e => { const v = +e.target.value; if (v > 0) setW(v); else labels(); };
+$('hin').onchange = e => { const v = +e.target.value; if (v > 0) setW(v / ratio()); else labels(); };
+['win', 'hin'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); }));
 $('c-').onclick = () => { S.colors = Math.max(1, S.colors - 1); changed(); };
 $('c+').onclick = () => { S.colors = Math.min(20, S.colors + 1); changed(); };
 const labels = () => {
-  $('wout').textContent = S.width + ' mm'; $('cout').textContent = S.colors;
+  $('win').value = S.width; $('hin').value = Math.round(S.width * (img ? img.height / img.width : 1)); $('cout').textContent = S.colors;
   $('chint').textContent = S.colors === 1 ? 'One thread, so no thread changes.' : `Up to ${S.colors} threads, so at most ${S.colors - 1} thread change${S.colors > 2 ? 's' : ''}.`;
 };
 
@@ -416,14 +462,36 @@ let timer = null;
 function changed() { labels(); keep(); if (!img) return; clearTimeout(timer); $('busy1').style.display = 'grid'; timer = setTimeout(run, 350); }
 
 $('pick1').onclick = () => $('file1').click();
-$('file1').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  baseName1 = cleanName(f.name); $('name1').value = baseName1;
-  const url = URL.createObjectURL(f), im = new Image();
-  im.onload = () => { img = S.bg ? autoCrop(im) : im; styles1 = {}; swaps1 = {}; $('empty1').hidden = true; $('view1').hidden = false; fitWidth(); changed(); };
+$('file1').onchange = e => { const f = e.target.files[0]; if (!f) return; e.target.value = ''; loadPicture(f, f.name); };
+let orig = null; // the picture as loaded, before any editing
+function loadPicture(blob, name) {
+  const url = URL.createObjectURL(blob), im = new Image();
+  im.onload = () => {
+    baseName1 = cleanName(name || 'Design'); $('name1').value = baseName1;
+    orig = im; setPicture(S.bg ? autoCrop(im) : im);
+  };
   im.onerror = () => toast('That picture could not be opened. Try a JPG or PNG.');
-  im.src = url; e.target.value = '';
+  im.src = url;
+}
+function setPicture(p) {
+  img = p; styles1 = {}; swaps1 = {}; shapes1 = [];
+  $('empty1').hidden = true; $('view1').hidden = false; $('edit1').hidden = false;
+  fitWidth(); changed();
+}
+// ---------- paste ----------
+$('paste1').onclick = async () => {
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('no clipboard');
+    const items = await navigator.clipboard.read();
+    for (const it of items) { const t = it.types.find(x => x.startsWith('image/')); if (t) { loadPicture(await it.getType(t), 'Pasted'); return; } }
+    toast('There is no picture to paste yet. In Safari, press and hold a picture, tap Copy, then try again.');
+  } catch (err) { toast('Could not paste. In Safari, press and hold a picture, tap Copy, then tap Paste a picture again.'); }
 };
+document.addEventListener('paste', e => {
+  if ($('p-pic').hidden) return;
+  const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => x.type.startsWith('image/'));
+  if (f) { e.preventDefault(); loadPicture(f, 'Pasted'); }
+});
 // Trim plain margins (white page, grey box behind the subject) so the design width means the subject's width
 function autoCrop(im) {
   const sc = Math.min(1, 600 / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
@@ -456,7 +524,7 @@ function autoCrop(im) {
 const cleanName = n => (n.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 8) || 'Design');
 
 // per-colour choices for the picture tab, keyed by the colour the picture gave
-let styles1 = {}, swaps1 = {};
+let styles1 = {}, swaps1 = {}, shapes1 = []; // shapes1: [{l, fx, fy, style}] one part's own stitch type
 function run() {
   const h = HOOPS[S.hoop], wmm = S.width, hmm = wmm * img.height / img.width;
   const px = Math.max(0.3, Math.max(wmm, hmm) / 650);
@@ -465,12 +533,162 @@ function run() {
   const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, W, H);
   const data = g.getImageData(0, 0, W, H);
   try {
-    result = Digitize.digitize({ width: W, height: H, data: data.data }, { colors: S.colors, removeBg: S.bg, keepInner: S.inner, angle: S.angle, spacingMM: S.dens, stitchMM: 3.5, underlay: S.ul, outline: S.ol ? 20 : 0, detail: S.detail, sketch: S.style === 'sketch', px, styles: styles1 });
+    result = Digitize.digitize({ width: W, height: H, data: data.data }, { colors: S.colors, removeBg: S.bg, keepInner: S.inner, angle: S.angle, spacingMM: S.dens, stitchMM: 3.5, underlay: S.ul, outline: S.ol ? 20 : 0, detail: S.detail, sketch: S.style === 'sketch', px, styles: styles1, shapes: shapes1.map(o => ({ l: o.l, x: Math.floor(o.fx * W), y: Math.floor(o.fy * H), style: o.style })) });
+    result.px = px;
     blocks1 = result.blocks; blocks1.maxStitch = 70; blocks1.forEach(b => { if (b.label !== undefined && swaps1[b.label]) b.pec = swaps1[b.label]; }); // 7 mm: long loose stitches catch and pull
   } catch (err) { console.error(err); toast('Something went wrong with that picture.'); blocks1 = null; }
   $('busy1').style.display = 'none';
   draw1(); threads(blocks1, 'threads1', 'tcard1', draw1); facts(blocks1, 'facts1'); $('save1').disabled = !(blocks1 && blocks1.length);
+  $('taphint1').hidden = !(blocks1 && blocks1.length) || view !== 'stitch';
+  shapesNote();
 }
+function shapesNote() {
+  const el = $('shapes1'); el.hidden = !shapes1.length; if (!shapes1.length) return;
+  el.innerHTML = `${shapes1.length} part${shapes1.length > 1 ? 's have' : ' has'} its own stitch type. `;
+  const b = document.createElement('button'); b.textContent = 'Undo all part changes'; b.onclick = () => { shapes1 = []; changed(); }; el.appendChild(b);
+}
+// ---------- picture editor: crop, turn, flip, rub out ----------
+const ED = { cv: null, mode: 'crop', brush: 28, undo: [], crop: null, k: 1, ox: 0, oy: 0, drag: null, bg: null, cursor: null };
+function edCanvasFrom(src) { // work at up to 2000 px so rubbing out stays quick
+  const sc = Math.min(1, 2000 / Math.max(src.width, src.height)), c = document.createElement('canvas');
+  c.width = Math.round(src.width * sc); c.height = Math.round(src.height * sc); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c;
+}
+function edBg(c) { // what "rubbed out" becomes: the plain colour round the edge, or see-through
+  const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data, cnt = new Map(), W = c.width, H = c.height;
+  const add = p => { const k = d[p + 3] < 128 ? 'a' : (d[p] >> 3) + ',' + (d[p + 1] >> 3) + ',' + (d[p + 2] >> 3); const e = cnt.get(k) || [0, d[p], d[p + 1], d[p + 2]]; e[0]++; cnt.set(k, e); };
+  for (let x = 0; x < W; x += 2) { add(x * 4); add(((H - 1) * W + x) * 4); }
+  for (let y = 0; y < H; y += 2) { add(y * W * 4); add((y * W + W - 1) * 4); }
+  let best = null, bk = null; cnt.forEach((e, k) => { if (!best || e[0] > best[0]) { best = e; bk = k; } });
+  return bk === 'a' || !best ? null : `rgb(${best[1]},${best[2]},${best[3]})`;
+}
+function edOpen() {
+  if (!img) return;
+  ED.cv = edCanvasFrom(img); ED.undo = []; ED.crop = [0, 0, ED.cv.width, ED.cv.height]; ED.bg = null; // rubbed-out parts become see-through, which is never sewn
+  edMode('crop'); $('edit').showModal(); requestAnimationFrame(edDraw);
+}
+function edMode(m) {
+  ED.mode = m; $('emode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === m)));
+  $('ebrush').hidden = m !== 'rub';
+  $('etip').textContent = m === 'crop' ? 'Drag the corners to crop. Drag the middle to move the box.' : 'Rub with your finger over anything you don’t want sewn.';
+  edDraw();
+}
+function edPush() { const c = document.createElement('canvas'); c.width = ED.cv.width; c.height = ED.cv.height; c.getContext('2d').drawImage(ED.cv, 0, 0); ED.undo.push([c, ED.crop.slice()]); if (ED.undo.length > 15) ED.undo.shift(); }
+function edDraw() {
+  if (!ED.cv || !$('edit').open) return;
+  const cv = $('ecv'), g = sizeCanvas(cv), d = window.devicePixelRatio || 1, pad = 30 * d;
+  const k = Math.min((cv.width - pad * 2) / ED.cv.width, (cv.height - pad * 2) / ED.cv.height);
+  ED.k = k; ED.ox = (cv.width - ED.cv.width * k) / 2; ED.oy = (cv.height - ED.cv.height * k) / 2;
+  // checks behind, so see-through parts show
+  g.fillStyle = '#2a3437'; g.fillRect(ED.ox, ED.oy, ED.cv.width * k, ED.cv.height * k);
+  g.fillStyle = '#34413f'; const q = 12 * d;
+  for (let y = 0; y < ED.cv.height * k; y += q) for (let x = (Math.floor(y / q) % 2) * q; x < ED.cv.width * k; x += q * 2) g.fillRect(ED.ox + x, ED.oy + y, Math.min(q, ED.cv.width * k - x), Math.min(q, ED.cv.height * k - y));
+  g.drawImage(ED.cv, ED.ox, ED.oy, ED.cv.width * k, ED.cv.height * k);
+  const [x0, y0, x1, y1] = ED.crop.map((v, i) => (i % 2 ? ED.oy : ED.ox) + v * k);
+  g.fillStyle = 'rgba(0,0,0,.6)';
+  g.fillRect(ED.ox, ED.oy, ED.cv.width * k, y0 - ED.oy); g.fillRect(ED.ox, y1, ED.cv.width * k, ED.oy + ED.cv.height * k - y1);
+  g.fillRect(ED.ox, y0, x0 - ED.ox, y1 - y0); g.fillRect(x1, y0, ED.ox + ED.cv.width * k - x1, y1 - y0);
+  g.strokeStyle = '#fff'; g.lineWidth = 2 * d; g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  if (ED.mode === 'crop') {
+    g.fillStyle = '#fff'; g.strokeStyle = '#c8246b'; g.lineWidth = 3 * d;
+    [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 14 * d, 0, 7); g.fill(); g.stroke(); });
+  } else if (ED.cursor) {
+    g.strokeStyle = '#fff'; g.lineWidth = 2 * d; g.beginPath(); g.arc(ED.cursor[0], ED.cursor[1], ED.brush * d / 2, 0, 7); g.stroke();
+  }
+}
+function edPt(e) { const cv = $('ecv'), r = cv.getBoundingClientRect(), d = cv.width / r.width; const sx = (e.clientX - r.left) * d, sy = (e.clientY - r.top) * d; return { sx, sy, x: (sx - ED.ox) / ED.k, y: (sy - ED.oy) / ED.k }; }
+function edRub(a, b) {
+  const g = ED.cv.getContext('2d'), rad = (ED.brush * (window.devicePixelRatio || 1) / 2) / ED.k;
+  g.save(); if (!ED.bg) g.globalCompositeOperation = 'destination-out';
+  g.strokeStyle = g.fillStyle = ED.bg || '#000'; g.lineCap = 'round'; g.lineWidth = rad * 2;
+  g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.beginPath(); g.arc(b.x, b.y, rad, 0, 7); g.fill(); g.restore();
+}
+(() => {
+  const cv = $('ecv');
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId); const p = edPt(e); const d = window.devicePixelRatio || 1;
+    if (ED.mode === 'rub') { edPush(); ED.drag = { last: p }; edRub(p, p); ED.cursor = [p.sx, p.sy]; edDraw(); return; }
+    const c = ED.crop, near = (vx, vy) => Math.hypot(p.x - vx, p.y - vy) * ED.k < 34 * d;
+    let h = null;
+    if (near(c[0], c[1])) h = [0, 1]; else if (near(c[2], c[1])) h = [2, 1]; else if (near(c[0], c[3])) h = [0, 3]; else if (near(c[2], c[3])) h = [2, 3];
+    else if (p.x > c[0] && p.x < c[2] && p.y > c[1] && p.y < c[3]) h = 'move';
+    if (h) { edPush(); ED.drag = { h, start: p, c0: c.slice() }; }
+  });
+  cv.addEventListener('pointermove', e => {
+    const p = edPt(e);
+    if (ED.mode === 'rub') { ED.cursor = [p.sx, p.sy]; if (ED.drag) { edRub(ED.drag.last, p); ED.drag.last = p; } edDraw(); return; }
+    if (!ED.drag) return;
+    const W = ED.cv.width, H = ED.cv.height, c = ED.crop, c0 = ED.drag.c0, min = Math.max(10, Math.min(W, H) * 0.05);
+    if (ED.drag.h === 'move') {
+      const w = c0[2] - c0[0], h = c0[3] - c0[1], nx = Math.max(0, Math.min(W - w, c0[0] + p.x - ED.drag.start.x)), ny = Math.max(0, Math.min(H - h, c0[1] + p.y - ED.drag.start.y));
+      ED.crop = [nx, ny, nx + w, ny + h];
+    } else {
+      const [ix, iy] = ED.drag.h, x = Math.max(0, Math.min(W, p.x)), y = Math.max(0, Math.min(H, p.y));
+      if (ix === 0) c[0] = Math.min(x, c[2] - min); else c[2] = Math.max(x, c[0] + min);
+      if (iy === 1) c[1] = Math.min(y, c[3] - min); else c[3] = Math.max(y, c[1] + min);
+    }
+    edDraw();
+  });
+  const end = () => { ED.drag = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointerleave', () => { ED.cursor = null; edDraw(); });
+})();
+function edTurn(dir) { // dir 1 = right, -1 = left, 0 = flip
+  edPush(); const s = ED.cv, c = document.createElement('canvas'), g = c.getContext('2d');
+  if (dir) { c.width = s.height; c.height = s.width; g.translate(c.width / 2, c.height / 2); g.rotate(dir * Math.PI / 2); g.drawImage(s, -s.width / 2, -s.height / 2); }
+  else { c.width = s.width; c.height = s.height; g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(s, 0, 0); }
+  ED.cv = c; ED.crop = [0, 0, c.width, c.height]; edDraw();
+}
+$('edit1').onclick = edOpen;
+$('emode').querySelectorAll('button').forEach(b => b.onclick = () => edMode(b.dataset.v));
+$('ebrush').querySelectorAll('button').forEach(b => b.onclick = () => { ED.brush = +b.dataset.v; $('ebrush').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+$('erotl').onclick = () => edTurn(-1); $('erotr').onclick = () => edTurn(1); $('eflip').onclick = () => edTurn(0);
+$('eundo').onclick = () => { const u = ED.undo.pop(); if (u) { ED.cv = u[0]; ED.crop = u[1]; edDraw(); } };
+$('ereset').onclick = () => { if (!orig) return; edPush(); ED.cv = edCanvasFrom(orig); ED.crop = [0, 0, ED.cv.width, ED.cv.height]; edDraw(); };
+$('ecancel').onclick = () => $('edit').close();
+$('edone').onclick = () => {
+  const [x0, y0, x1, y1] = ED.crop.map(Math.round), c = document.createElement('canvas');
+  c.width = Math.max(1, x1 - x0); c.height = Math.max(1, y1 - y0); c.getContext('2d').drawImage(ED.cv, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+  $('edit').close(); setPicture(S.bg ? autoCrop(c) : c);
+};
+new ResizeObserver(() => edDraw()).observe($('ecv'));
+window.__pes = () => ({ ED, result, frame1, shapes1 }); // for automated tests
+// ---------- tap a part of the stitches to change just that part ----------
+let frame1 = null;
+const STYLE_NAMES = [['auto', 'Automatic'], ['fill', 'Fill'], ['satin', 'Satin'], ['line', 'Outline only'], ['skip', "Don't sew this part"]];
+$('cv1').addEventListener('click', e => {
+  if (view !== 'stitch' || !result || !result.labels || !frame1) return;
+  const cv = $('cv1'), k = cv.width / cv.clientWidth, sx = e.offsetX * k, sy = e.offsetY * k;
+  const W = result.W, H = result.H, lab = result.labels, px = result.px;
+  let x = Math.floor((sx - frame1.ox) / frame1.s / 10 / px + W / 2), y = Math.floor((sy - frame1.oy) / frame1.s / 10 / px + H / 2);
+  // find the nearest sewn pixel within about 1.5 mm of the tap
+  let hit = -1, best = 1e9, r = Math.ceil(1.5 / px);
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H || lab[Y * W + X] < 0) continue;
+    const d = dx * dx + dy * dy; if (d < best) { best = d; hit = Y * W + X; }
+  }
+  if (hit < 0) return;
+  const L = lab[hit];
+  // the whole part: pixels of this colour joined to the tapped one
+  const part = new Uint8Array(W * H), st = [hit]; part[hit] = 1;
+  while (st.length) { const p = st.pop(), px0 = p % W; [px0 > 0 ? p - 1 : -1, px0 < W - 1 ? p + 1 : -1, p - W, p + W].forEach(q => { if (q >= 0 && q < W * H && !part[q] && lab[q] === L) { part[q] = 1; st.push(q); } }); }
+  const inPart = o => o.l === L && part[Math.floor(o.fy * H) * W + Math.floor(o.fx * W)];
+  const cur = (shapes1.find(inPart) || {}).style || 'auto';
+  const name = PEC[swaps1[L] || L][3];
+  $('shapeTitle').textContent = 'This part (' + name + ')';
+  $('shapeSub').textContent = 'Choose how just this part is sewn. Other parts in ' + name + ' stay as they are.';
+  const box = $('shapeBtns'); box.innerHTML = '';
+  STYLE_NAMES.forEach(([v, t]) => {
+    const b = document.createElement('button'); b.className = 'big' + (v === cur ? '' : ' alt'); b.textContent = (v === cur ? '✓ ' : '') + t;
+    b.onclick = () => {
+      shapes1 = shapes1.filter(o => !inPart(o));
+      if (v !== 'auto') shapes1.push({ l: L, fx: (hit % W + 0.5) / W, fy: (Math.floor(hit / W) + 0.5) / H, style: v });
+      $('shape').close(); changed();
+    };
+    box.appendChild(b);
+  });
+  $('shape').showModal();
+});
+$('shapeClose').onclick = () => $('shape').close();
 
 // ---------- drawing ----------
 function sizeCanvas(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); return cv.getContext('2d'); }
@@ -497,7 +715,7 @@ function drawStitches(g, f, blocks) {
 }
 function draw1() {
   const cv = $('cv1'); if ($('p-pic').hidden) return; const g = sizeCanvas(cv); const h = HOOPS[S.hoop];
-  const f = hoopFrame(g, cv, h[0], h[1]);
+  const f = hoopFrame(g, cv, h[0], h[1]); frame1 = f;
   if (img && view === 'pic') { const w = S.width * 10 * f.s, hh = w * img.height / img.width; g.drawImage(img, f.ox - w / 2, f.oy - hh / 2, w, hh); }
   else if (blocks1) drawStitches(g, f, blocks1);
   g.restore();
@@ -508,7 +726,7 @@ function draw2() {
   if (blocks2) { const e = ext(blocks2); hw = Math.max(100, Math.ceil((e[2] - e[0]) / 10) + 10); hh = Math.max(100, Math.ceil((e[3] - e[1]) / 10) + 10); }
   const f = hoopFrame(g, cv, hw, hh); if (blocks2) drawStitches(g, f, blocks2); g.restore();
 }
-$('view1').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; $('view1').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); draw1(); });
+$('view1').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; $('view1').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $('taphint1').hidden = view !== 'stitch' || !blocks1; $('cv1').classList.toggle('tappable', view === 'stitch'); draw1(); });
 const ro = new ResizeObserver(() => { draw1(); draw2(); draw3(); }); ro.observe($('fig1')); ro.observe($('cv2')); ro.observe($('fig3'));
 
 function ext(blocks) { const all = []; blocks.forEach(b => b.runs.forEach(r => r.forEach(p => all.push(p)))); return EmbCore.bounds(all); }
@@ -552,13 +770,15 @@ function threads(blocks, listId, cardId, redraw) {
       sel.className = 'stype'; sel.setAttribute('aria-label', 'Stitch type for ' + PEC[b.pec][3]);
       [['auto', 'Automatic'], ['fill', 'Fill'], ['satin', 'Satin'], ['line', 'Outline only'], ['skip', "Don't sew"]].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = v === cur; sel.appendChild(o); });
       sel.onchange = () => { if (sel.value === 'auto') delete styles1[b.label]; else styles1[b.label] = sel.value; changed(); };
-      sm.textContent = KIND[b.kind] ? KIND[b.kind] + (b.area ? ' · ' + Math.max(1, Math.round(b.area / 100)) + ' cm²' : '') : sm.textContent;
+      sm.textContent = kindText(b.kind) + (b.area ? ' · ' + Math.max(1, Math.round(b.area / 100)) + ' cm²' : '');
       li.appendChild(sel);
     }
     ol.appendChild(li);
   });
 }
 const KIND = { fill: 'Sewn as fill', satin: 'Sewn as satin', line: 'Sewn as a line', edge: 'Outline only', skip: 'Not sewn', 'fill+satin': 'Fill and satin', 'satin+fill': 'Satin and fill', 'satin+line': 'Satin and lines', 'line+satin': 'Lines and satin', 'fill+line': 'Fill and lines', 'line+fill': 'Lines and fill' };
+const KPART = { fill: 'fill', satin: 'satin', line: 'lines', edge: 'outline', skip: 'some parts not sewn' };
+function kindText(k) { if (KIND[k]) return KIND[k]; const p = String(k || '').split('+').map(x => KPART[x]).filter(Boolean); return p.length ? 'Sewn as ' + p.join(', ') : ''; }
 let pickCb = null;
 PEC.forEach((t, i) => { if (!i) return; const b = document.createElement('button'); b.innerHTML = '<i></i><span></span>'; b.firstChild.style.background = `rgb(${t.slice(0, 3)})`; b.lastChild.textContent = t[3]; b.onclick = () => { $('pick').close(); if (pickCb) pickCb(i); }; $('pal').appendChild(b); });
 function choose(cur, cb) { pickCb = cb; $('pick').showModal(); }

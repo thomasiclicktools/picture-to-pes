@@ -365,14 +365,18 @@
     if (!opaque.length) return { blocks: [], labels: lab, W: W, H: H };
     var useAlpha = transparent > N * 0.01;
     // a few extra clusters so small but distinct colours (a red mouth) are not swallowed; trimmed to the limit later
-    var k = Math.max(1, opts.colors + 3 + (useAlpha || !opts.removeBg ? 0 : 1));
+    var k = Math.max(1, opts.colors + 3 + (opts.removeBg ? 1 : 0));
     var km = kmeans(data, opaque, k, rand);
     opaque.forEach(function (q) { lab[q / 4] = km.assign(q); });
     // background: the colour touching the border, flood-filled from the edge
-    if (!useAlpha && opts.removeBg) {
-      var cnt = new Array(k).fill(0);
-      for (var x = 0; x < W; x++) { cnt[lab[x]]++; cnt[lab[(H - 1) * W + x]]++; }
-      for (var y = 0; y < H; y++) { cnt[lab[y * W]]++; cnt[lab[y * W + W - 1]]++; }
+    // see-through pixels (and parts rubbed out in the editor) are always background;
+    // with "leave out the background" the plain colour round the edge goes too
+    var bcnt = new Array(k).fill(0), bopq = 0, btot = 2 * (W + H);
+    function bc(q) { if (lab[q] >= 0) { bcnt[lab[q]]++; bopq++; } }
+    for (var x = 0; x < W; x++) { bc(x); bc((H - 1) * W + x); }
+    for (var y = 0; y < H; y++) { bc(y * W); bc(y * W + W - 1); }
+    if (opts.removeBg && bopq >= btot * 0.3) {
+      var cnt = bcnt;
       var bgc = cnt.indexOf(Math.max.apply(null, cnt)), st = [];
       for (x = 0; x < W; x++) st.push(x, (H - 1) * W + x); for (y = 0; y < H; y++) st.push(y * W, y * W + W - 1);
       if (!opts.keepInner) { for (var z = 0; z < N; z++) if (lab[z] === bgc) lab[z] = BG; }
@@ -558,8 +562,10 @@
 
     var kinds = {};
     labels.forEach(function (L) {
-      var runs = [], style = styles[L] || 'auto', kindCount = {};
-      if (style === 'skip') { blocks.push({ pec: L, label: L, runs: [], area: area[L] * px * px, kind: 'skip' }); return; }
+      var runs = [], colStyle = styles[L] || 'auto', kindCount = {};
+      // single shapes can have their own stitch type (the user tapped them on the preview)
+      var shapeOv = (opts.shapes || []).filter(function (o) { return o.l === L && o.x >= 0 && o.y >= 0 && o.x < W && o.y < H; });
+      if (colStyle === 'skip' && !shapeOv.length) { blocks.push({ pec: L, label: L, runs: [], area: area[L] * px * px, kind: 'skip' }); return; }
       var comps = components(lab, W, H, L);
       while (comps.length) {
         // nearest piece next, so the needle travels as little as possible
@@ -567,6 +573,9 @@
         if (last) { var bd = Infinity; comps.forEach(function (c, i) { for (var k = 0; k < c.length; k += 7) { var q = c[k], dd = Math.hypot(q % W - last[0], ((q / W) | 0) - last[1]); if (dd < bd) { bd = dd; bi = i; } } }); }
         var comp = comps.splice(bi, 1)[0], set = new Uint8Array(N), bb = [W, H, 0, 0];
         comp.forEach(function (q) { set[q] = 1; var x = q % W, y = (q / W) | 0; if (x < bb[0]) bb[0] = x; if (y < bb[1]) bb[1] = y; if (x + 1 > bb[2]) bb[2] = x + 1; if (y + 1 > bb[3]) bb[3] = y + 1; });
+        var style = colStyle;
+        shapeOv.forEach(function (o) { if (set[o.y * W + o.x]) style = o.style; });
+        if (style === 'skip') { kindCount.skip = (kindCount.skip || 0) + 1; continue; }
         // grow 1px into colours sewn earlier, so neighbouring colours overlap and no gaps show
         var grown = set.slice();
         comp.forEach(function (q) { var x = q % W; [q - 1, q + 1, q - W, q + W].forEach(function (r) { if (r < 0 || r >= N || (r === q - 1 && x === 0) || (r === q + 1 && x === W - 1)) return; var l = lab[r]; if (l !== BG && l !== L && order[l] < order[L]) grown[r] = 1; }); });
