@@ -32,6 +32,13 @@
     var out = new Uint8Array(W * H); for (i = 0; i < W * H; i++) out[i] = d[i] <= r ? 1 : 0; return out;
   }
 
+  // remove parts narrower than 2r (they can't be cut cleanly): shrink by r, then grow back, inside the shape
+  function open(m, W, H, r) {
+    if (r <= 0) return m;
+    var inv = new Uint8Array(W * H), i; for (i = 0; i < W * H; i++) inv[i] = m[i] ? 0 : 1;
+    var g = grow(inv, W, H, r), er = new Uint8Array(W * H); for (i = 0; i < W * H; i++) er[i] = g[i] ? 0 : 1;
+    var back = grow(er, W, H, r); for (i = 0; i < W * H; i++) back[i] = back[i] && m[i] ? 1 : 0; return back;
+  }
   function area(poly) { var s = 0; for (var i = 0; i < poly.length - 1; i++) s += poly[i][0] * poly[i + 1][1] - poly[i + 1][0] * poly[i][1]; return s / 2; }
 
   // Douglas–Peucker on a closed loop
@@ -87,6 +94,7 @@
 
   /* opts: mode 'outline'|'layers', colors, removeBg, keepInner, smooth 1..3, border (mm), fillHoles, px (mm per pixel) */
   function trace(img, opts) {
+    // background-coloured areas inside (a white face, the gap by an arm) stay open, so the card it is mounted on shows through
     var seg = Dig.digitize(img, { colors: opts.mode === 'outline' ? Math.max(2, opts.colors) : opts.colors, removeBg: opts.removeBg, keepInner: opts.keepInner, detail: opts.smooth, px: opts.px, segmentOnly: true });
     var W = seg.W, H = seg.H, lab = seg.labels, px = opts.px, N = W * H, layers = [];
     if (!seg.order) return { layers: [], W: W, H: H, px: px };
@@ -98,8 +106,20 @@
       var m = finish(padded(function (v) { return v !== -1; }));
       var t = traceMask(m, W2, H2, px, opts); layers.push({ pec: 20, rgb: [40, 40, 40], name: 'Outline', d: t.d, count: t.count });
     } else {
+      // the darkest colour, when it is the drawn outline, becomes one solid backing piece of the whole figure;
+      // the other colours sit on top of it and the backing shows between them as the outlines, arms and legs
+      var lum = function (L) { var c = Core.PEC[L]; return Core.lab(c[0], c[1], c[2])[0]; };
+      var dark = seg.order.filter(function (L) { return lum(L) < 30; }).sort(function (a, b) { return lum(a) - lum(b); })[0];
+      var minW = 1.0 / px; // pieces narrower than about 2 mm are left to the backing
+      if (dark !== undefined) {
+        var bm = grow(padded(function (v) { return v !== -1; }), W2, H2, (opts.border || 0) / px); if (opts.fillHoles) bm = fillHoles(bm, W2, H2);
+        var tb = traceMask(bm, W2, H2, px, opts); if (tb.count) layers.push({ pec: dark, rgb: Core.PEC[dark].slice(0, 3), name: Core.PEC[dark][3] + ' backing', d: tb.d, count: tb.count });
+      }
       seg.order.forEach(function (L) {
-        var m = finish(padded(function (v) { return v === L; }));
+        if (L === dark) return;
+        var m = padded(function (v) { return v === L; });
+        if (dark !== undefined) m = open(m, W2, H2, minW); else m = finish(m);
+        if (dark !== undefined && opts.fillHoles) m = fillHoles(m, W2, H2);
         var t = traceMask(m, W2, H2, px, opts); if (t.count) layers.push({ pec: L, rgb: Core.PEC[L].slice(0, 3), name: Core.PEC[L][3], d: t.d, count: t.count });
       });
     }

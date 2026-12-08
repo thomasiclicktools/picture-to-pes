@@ -140,7 +140,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.4</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.5</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
@@ -886,7 +886,7 @@ $('projFile').onchange = async e => {
 };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // ask the iPad to keep saved projects
 
-window.__pes = () => ({ ED, result, frame1, shapes1, simp: simp1, CB, ZOOM }); // for automated tests
+window.__pes = () => ({ ED, result, frame1, shapes1, simp: simp1, CB, ZOOM, C, changed3: () => changed3() }); // for automated tests
 // ---------- tap a part of the stitches to change just that part ----------
 let frame1 = null;
 const STYLE_NAMES = [['auto', 'Automatic'], ['fill', 'Fill'], ['satin', 'Satin'], ['line', 'Outline only'], ['skip', "Don't sew this part"]];
@@ -1120,14 +1120,14 @@ $('cc-').onclick = () => { C.colors = Math.max(1, C.colors - 1); changed3(); };
 $('cc+').onclick = () => { C.colors = Math.min(10, C.colors + 1); changed3(); };
 function labels3() {
   $('cwout').textContent = C.width + ' mm'; $('ccout').textContent = C.colors; $('ccolrow').hidden = C.mode !== 'layers';
-  $('cmodehint').textContent = C.mode === 'layers' ? 'A separate piece for each colour, to cut from different card and stack.' : 'One shape around the whole picture.';
+  $('cmodehint').textContent = C.mode === 'layers' ? 'A piece for each colour, from different card. The darkest colour is one whole backing piece: glue the others on top and it shows as the outlines. White areas are left open, so mount it on white card.' : 'One shape around the whole picture.';
 }
 function changed3() { labels3(); keep3(); if (!img3) return; clearTimeout(t3); $('busy3').style.display = 'grid'; t3 = setTimeout(run3, 350); }
 $('pick3').onclick = () => $('file3').click();
 $('file3').onchange = e => { const f = e.target.files[0]; if (!f) return; e.target.value = ''; loadCut(f, f.name); };
 function loadCut(blob, name) {
   $('name3').value = String(name || '').replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 30) || 'Design';
-  const im = new Image(); im.onload = () => { img3 = im; $('empty3').hidden = true; C.width = Math.min(C.width, cmax()); changed3(); };
+  const im = new Image(); im.onload = () => { img3 = C.bg ? autoCrop(im) : im; $('empty3').hidden = true; C.width = Math.min(C.width, cmax()); changed3(); };
   im.onerror = () => toast('That picture could not be opened. Try a JPG or PNG.'); im.src = URL.createObjectURL(blob);
 }
 $('paste3').onclick = () => pasteInto(loadCut);
@@ -1151,7 +1151,7 @@ function draw3() {
   if (!cut || !cut.layers.length) return;
   const w = cut.W * cut.px, h = cut.H * cut.px;
   g.save(); g.translate(ox + (MAT - w) / 2 * s, oy + (MAT - h) / 2 * s); g.scale(s, s);
-  cut.layers.forEach(l => { const p = new Path2D(l.d); g.fillStyle = Trace.hex(l.rgb); g.globalAlpha = C.mode === 'outline' ? 0.25 : 0.9; g.fill(p, 'evenodd'); g.globalAlpha = 1; g.strokeStyle = '#c81f63'; g.lineJoin = 'round'; g.lineWidth = 1.5 * d / s; g.stroke(p); });
+  cut.layers.forEach(l => { const p = new Path2D(l.d); g.fillStyle = Trace.hex(l.rgb); g.globalAlpha = C.mode === 'outline' ? 0.25 : 0.9; g.fill(p, 'evenodd'); g.globalAlpha = 1; g.strokeStyle = '#c81f63'; g.lineJoin = 'round'; g.lineWidth = 1.5 * d / s / zoomOf(cv).k; g.stroke(p); });
   g.restore();
 }
 $('save3').onclick = async () => {
