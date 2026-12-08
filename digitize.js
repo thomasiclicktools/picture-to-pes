@@ -116,6 +116,13 @@
       if (inside && t - h - t0 >= o.minLen) ivs.push({ a: t0, b: t - h, row: ri, v: v, used: false });
       rows.push(ivs);
     }
+    if (o.jitter) {
+      var jr = rng(7 + Math.round(vmin * 13));
+      rows.forEach(function (r) { r.forEach(function (iv) {
+        var len = iv.b - iv.a, j = Math.min(o.jitter, len * 0.25);
+        iv.a += jr() * j; iv.b -= jr() * j;
+      }); });
+    }
     function pt(t, v) { return [d[0] * t + nrm[0] * v, d[1] * t + nrm[1] * v]; }
     function sew(iv, fromA, out) {
       var L = o.stitch, off = (iv.row % 3) * L / 3, minS = Math.min(L * 0.3, 1.2 / o.px);
@@ -381,8 +388,8 @@
     var pecOf = km.cents.map(function (c, i) { var sm = sums[i]; if (sm[3] > 10) c = [sm[0] / sm[3], sm[1] / sm[3], sm[2] / sm[3]]; return Core.nearestPec(c.map(Math.round)); });
     for (p = 0; p < N; p++) if (lab[p] >= 0) lab[p] = pecOf[lab[p]];
     var det = opts.detail || 2;
-    lab = majority(lab, W, H, [3, 2, 1][det - 1]);
-    var minPx = Math.max(4, Math.round([6, 2.5, 1][det - 1] / (opts.px * opts.px)));
+    lab = majority(lab, W, H, opts.sketch ? 0 : [3, 2, 1][det - 1]);
+    var minPx = Math.max(4, Math.round((opts.sketch ? [3, 1.2, 0.6] : [6, 2.5, 1])[det - 1] / (opts.px * opts.px)));
     var labels = Array.from(new Set(Array.from(lab))).filter(function (v) { return v !== BG; });
     labels = Array.from(new Set(Array.from(lab))).filter(function (v) { return v !== BG; });
     lab = removeSpecks(lab, W, H, labels.concat([BG]), minPx);
@@ -551,7 +558,7 @@
         var mask = inMask(grown), travel = travelIn(mask, 12);
         var info = analyse(comp, set, bb), kind = 'fill';
         if (info.g) {
-          var thinLine = info.medW < 1.0, satinOK = info.p90 <= 7 && info.medW <= 5.5 && info.skLen >= 1.2 * info.medW;
+          var thinLine = info.medW < 1.0, satinOK = info.p90 <= 7 && info.medW <= 5.5 && info.skLen >= 1.2 * info.medW && comp.length * px * px <= 1.6 * info.medW * info.skLen; // round blobs (eyes) are filled, not satined
           if (style === 'auto') kind = thinLine ? 'line' : satinOK ? 'satin' : 'fill';
           else if (style === 'satin') kind = thinLine ? 'line' : info.p90 <= 8 ? 'satin' : 'fill';
           else if (style === 'line') kind = info.medW < 1.4 ? 'line' : 'edge';
@@ -565,7 +572,7 @@
           if (kind === 'line') {
             run = sewGraph(info.g, last, function (P) { return runLine(P, 1.8); }, function (P) { return runLine(P, 1.8); });
           } else {
-            var wide = info.medW < 1.6 ? 0.5 : 0.45;
+            var wide = opts.sketch ? 0.9 : info.medW < 1.6 ? 0.5 : 0.45; // sketch: open zigzag
             var so = { maxHalf: 3.4 / px, pc: 0.15 / px, minHalf: 0.4 / px };
             run = sewGraph(info.g, last,
               function (P) { return runLine(P, 2); },                                   // centre-run underlay going out
@@ -576,14 +583,14 @@
           contours(function (x, y) { return x >= 0 && y >= 0 && x < W && y < H && set[y * W + x] === 1; }, W, H).forEach(function (poly) { var s = resample(smooth(poly), 2 / px); if (s.length > 3) compRuns.push(bean(s)); });
         } else {
           var ang = opts.angle === 'auto' || opts.angle === undefined ? pcaAngle(comp, W) : +opts.angle;
-          if (opts.underlay && comp.length * px * px > 20) {
+          if (opts.underlay && !opts.sketch && comp.length * px * px > 20) {
             // sparse underlay at right angles, kept 0.7 mm inside the edge
             var r = Math.max(1, Math.round(0.7 / px)), er = new Uint8Array(N);
             comp.forEach(function (q) { var x = q % W, y = (q / W) | 0, ok = true; for (var dy = -r; dy <= r && ok; dy++) for (var dx = -r; dx <= r && ok; dx++) { var xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H || !set[yy * W + xx]) ok = false; } if (ok) er[q] = 1; });
             var um = inMask(er);
             compRuns = compRuns.concat(fillRegion(um, bb, { angle: ang + 90, spacing: 2 / px, stitch: 3 / px, minLen: 1 / px, px: px, start: last, travel: travelIn(um, 12), route: routeIn(um) }));
           }
-          compRuns = compRuns.concat(fillRegion(mask, bb, { angle: ang, spacing: spacing, stitch: stitch, minLen: 0.6 / px, px: px, route: routeIn(mask), start: compRuns.length ? compRuns[compRuns.length - 1][compRuns[compRuns.length - 1].length - 1] : last, travel: travel }));
+          compRuns = compRuns.concat(fillRegion(mask, bb, { angle: ang, spacing: opts.sketch ? 0.85 / px : spacing, stitch: opts.sketch ? 2.5 / px : stitch, jitter: opts.sketch ? 0.8 / px : 0, minLen: 0.6 / px, px: px, route: routeIn(mask), start: compRuns.length ? compRuns[compRuns.length - 1][compRuns[compRuns.length - 1].length - 1] : last, travel: travel }));
         }
         // join runs that can be reached by sewing inside the shape
         compRuns.forEach(function (run) {
