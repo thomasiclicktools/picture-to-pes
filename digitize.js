@@ -720,7 +720,8 @@
             var um = inMask(er);
             compRuns = compRuns.concat(fillRegion(um, bb, { angle: ang + 90, spacing: 1.2 / px, stitch: 3 / px, minLen: 1 / px, px: px, start: last, travel: travelIn(um, 12), route: routeIn(um) }));
           }
-          compRuns = compRuns.concat(fillRegion(mask, bb, { angle: ang, pull: opts.sketch ? 0 : 0.2 / px, spacing: opts.sketch ? 0.85 / px : spacing, stitch: opts.sketch ? 2.5 / px : stitch, jitter: opts.sketch ? 0.8 / px : 0, minLen: 0.6 / px, px: px, route: routeIn(mask), start: compRuns.length ? compRuns[compRuns.length - 1][compRuns[compRuns.length - 1].length - 1] : last, travel: travel }));
+          var dark = Core.lab(Core.PEC[L][0], Core.PEC[L][1], Core.PEC[L][2])[0] < 35; // dark thread on light fabric shows every gap: sew it a little closer
+          compRuns = compRuns.concat(fillRegion(mask, bb, { angle: ang, pull: opts.sketch ? 0 : 0.2 / px, spacing: opts.sketch ? 0.85 / px : dark ? Math.min(spacing, 0.36 / px) : spacing, stitch: opts.sketch ? 2.5 / px : stitch, jitter: opts.sketch ? 0.8 / px : 0, minLen: 0.6 / px, px: px, route: routeIn(mask), start: compRuns.length ? compRuns[compRuns.length - 1][compRuns[compRuns.length - 1].length - 1] : last, travel: travel }));
         }
         // join runs that can be reached by sewing inside the shape
         compRuns.forEach(function (run) {
