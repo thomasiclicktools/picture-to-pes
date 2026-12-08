@@ -385,7 +385,22 @@
       var l0 = lab[p]; if (l0 < 0 || lab[p - 1] !== l0 || lab[p + 1] !== l0 || lab[p - W] !== l0 || lab[p + W] !== l0) continue;
       var sm = sums[l0]; sm[0] += data[p * 4]; sm[1] += data[p * 4 + 1]; sm[2] += data[p * 4 + 2]; sm[3]++;
     }
-    var pecOf = km.cents.map(function (c, i) { var sm = sums[i]; if (sm[3] > 10) c = [sm[0] / sm[3], sm[1] / sm[3], sm[2] / sm[3]]; return Core.nearestPec(c.map(Math.round)); });
+    var ccol = km.cents.map(function (c, i) { var sm = sums[i]; return (sm[3] > 10 ? [sm[0] / sm[3], sm[1] / sm[3], sm[2] / sm[3]] : c).map(Math.round); });
+    var pecOf = ccol.map(function (c) { return Core.nearestPec(c); });
+    // two clearly different colours (e.g. ginger stripes on a tan cat) must not collapse onto one thread:
+    // the smaller one takes the next-closest thread if that is still a fair match
+    (function () {
+      function de(a, b) { var p = Core.lab(a[0], a[1], a[2]), q = Core.lab(b[0], b[1], b[2]); return Math.sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2])); }
+      var ord = ccol.map(function (_, i) { return i; }).sort(function (a, b) { return sums[b][3] - sums[a][3]; }), owner = {};
+      ord.forEach(function (i) {
+        if (!sums[i][3]) return;
+        var p = pecOf[i], o = owner[p];
+        if (o === undefined) { owner[p] = i; return; }
+        if (de(ccol[i], ccol[o]) < 12) return; // really the same colour
+        var taken = Object.keys(owner).map(Number), alt = Core.nearestPec(ccol[i], taken), t = Core.PEC[alt];
+        if (de(ccol[i], t) < 22) { pecOf[i] = alt; owner[alt] = i; }
+      });
+    })();
     for (p = 0; p < N; p++) if (lab[p] >= 0) lab[p] = pecOf[lab[p]];
     var det = opts.detail || 2;
     lab = majority(lab, W, H, opts.sketch ? 0 : [3, 2, 1][det - 1]);

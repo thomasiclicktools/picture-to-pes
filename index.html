@@ -101,7 +101,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 4.2</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 4.3</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
@@ -420,10 +420,39 @@ $('file1').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   baseName1 = cleanName(f.name); $('name1').value = baseName1;
   const url = URL.createObjectURL(f), im = new Image();
-  im.onload = () => { img = im; styles1 = {}; swaps1 = {}; $('empty1').hidden = true; $('view1').hidden = false; fitWidth(); changed(); };
+  im.onload = () => { img = S.bg ? autoCrop(im) : im; styles1 = {}; swaps1 = {}; $('empty1').hidden = true; $('view1').hidden = false; fitWidth(); changed(); };
   im.onerror = () => toast('That picture could not be opened. Try a JPG or PNG.');
   im.src = url; e.target.value = '';
 };
+// Trim plain margins (white page, grey box behind the subject) so the design width means the subject's width
+function autoCrop(im) {
+  const sc = Math.min(1, 600 / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  let x0 = 0, y0 = 0, x1 = w, y1 = h;
+  for (let pass = 0; pass < 3; pass++) {
+    // the border's main colour, if the border is mostly one plain colour
+    const bord = [];
+    for (let x = x0; x < x1; x++) bord.push((y0 * w + x) * 4, ((y1 - 1) * w + x) * 4);
+    for (let y = y0; y < y1; y++) bord.push((y * w + x0) * 4, (y * w + x1 - 1) * 4);
+    const cnt = new Map(); bord.forEach(p => { const k = d[p + 3] < 128 ? 'a' : (d[p] >> 4) + ',' + (d[p + 1] >> 4) + ',' + (d[p + 2] >> 4); cnt.set(k, (cnt.get(k) || 0) + 1); });
+    let bk = null, bn = 0; cnt.forEach((n, k) => { if (n > bn) { bn = n; bk = k; } });
+    if (bn < bord.length * 0.8) break;
+    const ref = bord.find(p => (d[p + 3] < 128 ? 'a' : (d[p] >> 4) + ',' + (d[p + 1] >> 4) + ',' + (d[p + 2] >> 4)) === bk);
+    const isBg = p => bk === 'a' ? d[p + 3] < 128 : d[p + 3] >= 128 && Math.abs(d[p] - d[ref]) + Math.abs(d[p + 1] - d[ref + 1]) + Math.abs(d[p + 2] - d[ref + 2]) < 40;
+    let nx0 = x1, ny0 = y1, nx1 = x0, ny1 = y0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (!isBg((y * w + x) * 4)) { if (x < nx0) nx0 = x; if (x >= nx1) nx1 = x + 1; if (y < ny0) ny0 = y; if (y >= ny1) ny1 = y + 1; }
+    if (nx1 <= nx0 || ny1 <= ny0) break;
+    const m = 2; nx0 = Math.max(x0, nx0 - m); ny0 = Math.max(y0, ny0 - m); nx1 = Math.min(x1, nx1 + m); ny1 = Math.min(y1, ny1 + m);
+    if ((nx1 - nx0) * (ny1 - ny0) > (x1 - x0) * (y1 - y0) * 0.97) break; // nothing worth trimming
+    x0 = nx0; y0 = ny0; x1 = nx1; y1 = ny1;
+  }
+  if (x0 === 0 && y0 === 0 && x1 === w && y1 === h) return im;
+  const X = Math.floor(x0 / sc), Y = Math.floor(y0 / sc), Wd = Math.ceil((x1 - x0) / sc), Hd = Math.ceil((y1 - y0) / sc);
+  const out = document.createElement('canvas'); out.width = Math.min(Wd, im.width - X); out.height = Math.min(Hd, im.height - Y);
+  out.getContext('2d').drawImage(im, X, Y, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+}
 const cleanName = n => (n.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 8) || 'Design');
 
 // per-colour choices for the picture tab, keyed by the colour the picture gave
