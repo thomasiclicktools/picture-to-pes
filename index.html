@@ -42,6 +42,15 @@ main{padding:20px max(4vw,16px) 40px;max-width:1240px;margin:0 auto}
 .view button[aria-pressed=true]{background:#fff;color:var(--teal)}
 .facts{color:#fff;text-align:center;margin:10px 0 2px;font-weight:700}
 .facts span{white-space:nowrap}
+/* the design stays in view while the settings beside or below it are scrolled */
+.grid>.stage{position:sticky;top:10px;z-index:4}
+.grid>.stage .fig{max-height:calc(100vh - 230px);max-height:calc(100dvh - 230px)}
+@media(max-width:860px){
+  .grid>.stage{top:0;border-radius:0 0 22px 22px;padding:8px 10px;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+  .grid>.stage .fig{max-height:33vh;max-height:33dvh}
+  .grid>.stage .view{margin-top:6px}.grid>.stage .view button{min-height:38px;padding:4px 14px}
+  .grid>.stage .facts{margin:6px 0 0;font-size:15px}.grid>.stage .taphint{font-size:13px}
+}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
 .card h2{font-size:22px;margin:0 0 10px;line-height:1.2}
 .step{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--pink);color:#fff;font-weight:800;margin-right:8px;font-size:18px}
@@ -121,7 +130,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.1</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.2</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
