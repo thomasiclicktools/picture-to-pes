@@ -279,6 +279,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <label class="row"><span>Leave out the background</span><span class="switch"><input type="checkbox" id="cbg" checked><i></i></span></label>
       <div class="row"><span>Smoothness</span><div class="seg" id="csmooth"><button data-v="1">Smooth</button><button data-v="2" aria-pressed="true">Normal</button><button data-v="3">Detailed</button></div></div>
       <div class="row"><span>Border around it</span><div class="seg" id="cborder"><button data-v="0" aria-pressed="true">None</button><button data-v="1">1 mm</button><button data-v="3">3 mm</button><button data-v="5">5 mm</button></div></div>
+      <div class="row" id="cbaserow"><span>It goes on</span><div class="seg" id="cbase"><button data-v="white" aria-pressed="true">White</button><button data-v="black">Black</button><button data-v="other">Colour</button></div></div>
+      <label class="row" id="cbasecolrow" hidden><span>Its colour</span><input type="color" id="cbasecol" value="#2f5d9e" style="width:90px;height:50px;border:2px solid var(--line);border-radius:12px;background:none;padding:2px"></label>
+      <p class="hint" id="cbasehint" hidden></p>
+      <label class="row"><span>Mirror (for iron‑on vinyl)</span><span class="switch"><input type="checkbox" id="cmirror"><i></i></span></label>
+      <p class="hint">Iron‑on vinyl is cut shiny side down, so turn this on for T‑shirts. Leave it off for card and sticky vinyl.</p>
       <label class="row"><span>Fill in holes</span><span class="switch"><input type="checkbox" id="choles"><i></i></span></label>
       <p class="hint">On: a letter O becomes a solid circle. Off: its middle is cut out.</p>
     </div>
@@ -895,8 +900,9 @@ async function openProject(p) {
 async function openCutProject(p) {
   try {
     const pic = await blobImg(p.pic), st = p.state;
-    Object.assign(C, st.C); img3 = pic; $('name3').value = st.name3 || p.name; $('empty3').hidden = true;
-    [['cmode', 'mode'], ['csmooth', 'smooth'], ['cborder', 'border']].forEach(([id, key]) => $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(b.dataset.v) === String(C[key])))));
+    Object.assign(C, { base: 'white', mirror: false }, st.C); img3 = pic; $('name3').value = st.name3 || p.name; $('empty3').hidden = true;
+    $('cmirror').checked = !!C.mirror; $('cbasecol').value = C.baseCol || '#2f5d9e';
+    [['cmode', 'mode'], ['csmooth', 'smooth'], ['cborder', 'border'], ['cbase', 'base']].forEach(([id, key]) => $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(b.dataset.v) === String(C[key])))));
     $('cbg').checked = C.bg; $('choles').checked = C.holes;
     $('projects').close(); changed3(); toast('Opened "' + p.name + '".');
   } catch (e) { console.error(e); toast('That project could not be opened.'); }
@@ -1138,13 +1144,17 @@ $('save1').onclick = () => save(blocks1, $('name1'), $('save1'));
 $('save2').onclick = () => save(blocks2, $('name2'), $('save2'));
 
 // ---------- cut file (SVG) tab ----------
-const C = Object.assign({ mode: 'outline', width: 100, colors: 4, bg: true, smooth: 2, border: 0, holes: false }, store.cut || {});
+const C = Object.assign({ mode: 'outline', width: 100, colors: 4, bg: true, smooth: 2, border: 0, holes: false, base: 'white', baseCol: '#2f5d9e', mirror: false }, store.cut || {});
+const baseHex = () => C.base === 'black' ? '#141414' : C.base === 'other' ? C.baseCol : '#ffffff';
+const baseRgb = () => { const h = baseHex(); return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); };
 let img3 = null, cut = null, t3 = null;
 const keep3 = () => { S.cut = C; keep(); };
 const MAT = 305;
 const cutSeg = (id, key, num) => { const el = $(id); el.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(String(b.dataset.v) === String(C[key]))); b.onclick = () => { C[key] = num ? +b.dataset.v : b.dataset.v; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); changed3(); }; }); };
-cutSeg('cmode', 'mode', false); cutSeg('csmooth', 'smooth', true); cutSeg('cborder', 'border', true);
-$('cbg').checked = C.bg; $('choles').checked = C.holes;
+cutSeg('cmode', 'mode', false); cutSeg('csmooth', 'smooth', true); cutSeg('cborder', 'border', true); cutSeg('cbase', 'base', false);
+$('cbg').checked = C.bg; $('choles').checked = C.holes; $('cmirror').checked = C.mirror; $('cbasecol').value = C.baseCol;
+$('cmirror').onchange = e => { C.mirror = e.target.checked; changed3(); };
+$('cbasecol').oninput = e => { C.baseCol = e.target.value; changed3(); };
 $('cbg').onchange = e => { C.bg = e.target.checked; changed3(); };
 $('choles').onchange = e => { C.holes = e.target.checked; changed3(); };
 const cmax = () => { const ar = img3 ? img3.width / img3.height : 1; return Math.floor(Math.min(MAT - 15, (MAT - 15) * ar)); };
@@ -1154,7 +1164,9 @@ $('cc-').onclick = () => { C.colors = Math.max(1, C.colors - 1); changed3(); };
 $('cc+').onclick = () => { C.colors = Math.min(10, C.colors + 1); changed3(); };
 function labels3() {
   $('cwout').textContent = C.width + ' mm'; $('ccout').textContent = C.colors; $('ccolrow').hidden = C.mode !== 'layers';
-  $('cmodehint').textContent = C.mode === 'layers' ? 'A piece for each colour, from different card. The darkest colour is one whole backing piece: glue the others on top and it shows as the outlines. White areas are left open, so mount it on white card.' : 'One shape around the whole picture.';
+  const onWhite = C.base === 'white', what = C.base === 'black' ? 'black' : 'that colour';
+  $('cmodehint').textContent = C.mode === 'layers' ? 'A piece for each colour, from different card or vinyl. The darkest colour is one whole backing piece: put the others on top and it shows as the outlines. ' + (onWhite ? 'White areas are left open, so the white it goes on shows through.' : 'Parts that are ' + what + ' are left open, so what it goes on shows through. White parts are cut as pieces.') : 'One shape around the whole picture.';
+  $('cbaserow').hidden = C.mode !== 'layers'; $('cbasecolrow').hidden = C.mode !== 'layers' || C.base !== 'other';
 }
 function changed3() { labels3(); keep3(); if (!img3) return; clearTimeout(t3); $('busy3').style.display = 'grid'; t3 = setTimeout(run3, 350); }
 $('pick3').onclick = () => $('file3').click();
@@ -1170,7 +1182,7 @@ function run3() {
   const wmm = C.width, hmm = wmm * img3.height / img3.width, px = Math.max(0.15, Math.max(wmm, hmm) / 900);
   const W = Math.max(8, Math.round(wmm / px)), H = Math.max(8, Math.round(hmm / px));
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(img3, 0, 0, W, H);
-  try { cut = Trace.trace({ width: W, height: H, data: g.getImageData(0, 0, W, H).data }, { mode: C.mode, colors: C.colors, removeBg: C.bg, smooth: C.smooth, border: C.border, fillHoles: C.holes, px }); }
+  try { cut = Trace.trace({ width: W, height: H, data: g.getImageData(0, 0, W, H).data }, { mode: C.mode, colors: C.colors, removeBg: C.bg, smooth: C.smooth, border: C.border, fillHoles: C.holes, px, base: C.base === 'white' ? null : baseRgb(), mirror: C.mirror }); }
   catch (err) { console.error(err); cut = null; toast('Something went wrong with that picture.'); }
   $('busy3').style.display = 'none'; draw3();
   const ok = cut && cut.layers.length; $('save3').disabled = !ok;
@@ -1186,6 +1198,7 @@ function draw3() {
   if (!cut || !cut.layers.length) return;
   const w = cut.W * cut.px, h = cut.H * cut.px;
   g.save(); g.translate(ox + (MAT - w) / 2 * s, oy + (MAT - h) / 2 * s); g.scale(s, s);
+  if (C.mode === 'layers' && C.base !== 'white') { g.fillStyle = baseHex(); g.beginPath(); g.roundRect(-6, -6, w + 12, h + 12, 6); g.fill(); }
   cut.layers.forEach(l => { const p = new Path2D(l.d); g.fillStyle = Trace.hex(l.rgb); g.globalAlpha = C.mode === 'outline' ? 0.25 : 0.9; g.fill(p, 'evenodd'); g.globalAlpha = 1; g.strokeStyle = '#c81f63'; g.lineJoin = 'round'; g.lineWidth = 1.5 * d / s / zoomOf(cv).k; g.stroke(p); });
   g.restore();
 }

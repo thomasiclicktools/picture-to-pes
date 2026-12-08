@@ -95,7 +95,9 @@
   /* opts: mode 'outline'|'layers', colors, removeBg, keepInner, smooth 1..3, border (mm), fillHoles, px (mm per pixel) */
   function trace(img, opts) {
     // background-coloured areas inside (a white face, the gap by an arm) stay open, so the card it is mounted on shows through
-    var seg = Dig.digitize(img, { colors: opts.mode === 'outline' ? Math.max(2, opts.colors) : opts.colors, removeBg: opts.removeBg, keepInner: opts.keepInner, detail: opts.smooth, px: opts.px, segmentOnly: true });
+    // opts.base: colour of what it goes on (card, T-shirt) when not white. Parts of that colour are left open, and white parts become pieces
+    var base = opts.base && opts.mode === 'layers' ? Core.lab(opts.base[0], opts.base[1], opts.base[2]) : null;
+    var seg = Dig.digitize(img, { colors: opts.mode === 'outline' ? Math.max(2, opts.colors) : opts.colors, removeBg: opts.removeBg, keepInner: base ? true : opts.keepInner, detail: opts.smooth, px: opts.px, segmentOnly: true });
     var W = seg.W, H = seg.H, lab = seg.labels, px = opts.px, N = W * H, layers = [];
     if (!seg.order) return { layers: [], W: W, H: H, px: px };
     // add a margin so a border can grow outwards
@@ -109,21 +111,32 @@
       // the darkest colour, when it is the drawn outline, becomes one solid backing piece of the whole figure;
       // the other colours sit on top of it and the backing shows between them as the outlines, arms and legs
       var lum = function (L) { var c = Core.PEC[L]; return Core.lab(c[0], c[1], c[2])[0]; };
-      var dark = seg.order.filter(function (L) { return lum(L) < 30; }).sort(function (a, b) { return lum(a) - lum(b); })[0];
+      var isBase = function (L) { if (!base) return false; var c = Core.PEC[L], q = Core.lab(c[0], c[1], c[2]); return Math.hypot(q[0] - base[0], q[1] - base[1], q[2] - base[2]) < 18; };
+      var dark = seg.order.filter(function (L) { return lum(L) < 30 && !isBase(L); }).sort(function (a, b) { return lum(a) - lum(b); })[0];
       var minW = 1.0 / px; // pieces narrower than about 2 mm are left to the backing
       if (dark !== undefined) {
         var bm = grow(padded(function (v) { return v !== -1; }), W2, H2, (opts.border || 0) / px); if (opts.fillHoles) bm = fillHoles(bm, W2, H2);
         var tb = traceMask(bm, W2, H2, px, opts); if (tb.count) layers.push({ pec: dark, rgb: Core.PEC[dark].slice(0, 3), name: Core.PEC[dark][3] + ' backing', d: tb.d, count: tb.count });
       }
       seg.order.forEach(function (L) {
-        if (L === dark) return;
+        if (L === dark || isBase(L)) return;
         var m = padded(function (v) { return v === L; });
         if (dark !== undefined) m = open(m, W2, H2, minW); else m = finish(m);
         if (dark !== undefined && opts.fillHoles) m = fillHoles(m, W2, H2);
         var t = traceMask(m, W2, H2, px, opts); if (t.count) layers.push({ pec: L, rgb: Core.PEC[L].slice(0, 3), name: Core.PEC[L][3], d: t.d, count: t.count });
       });
     }
+    // iron-on vinyl is cut from the back, so the cut file is flipped left to right
+    if (opts.mirror) layers.forEach(function (l) { l.d = mirrorD(l.d, W2 * px); });
     return { layers: layers, W: W2, H: H2, px: px };
+  }
+  // paths hold only absolute M, L, C, Z, so every other number is an x
+  function mirrorD(d, w) {
+    var i = 0;
+    return d.replace(/[MLCZ]|-?[0-9.]+(?:e-?[0-9]+)?/g, function (t) {
+      if (/[MLCZ]/.test(t)) { i = 0; return t; }
+      var v = (i++ % 2 === 0) ? Math.round((w - parseFloat(t)) * 100) / 100 : parseFloat(t); return String(v);
+    });
   }
 
   function hex(rgb) { return '#' + rgb.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); }
