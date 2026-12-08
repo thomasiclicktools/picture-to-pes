@@ -116,6 +116,8 @@
       if (inside && t - h - t0 >= o.minLen) ivs.push({ a: t0, b: t - h, row: ri, v: v, used: false });
       rows.push(ivs);
     }
+    // pull compensation: thread pulls a fill in at the row ends, so sew each row a little longer
+    if (o.pull) rows.forEach(function (r) { r.forEach(function (iv) { iv.a -= o.pull; iv.b += o.pull; }); });
     if (o.jitter) {
       var jr = rng(7 + Math.round(vmin * 13));
       rows.forEach(function (r) { r.forEach(function (iv) {
@@ -716,9 +718,9 @@
             var r = Math.max(1, Math.round(0.7 / px)), er = new Uint8Array(N);
             comp.forEach(function (q) { var x = q % W, y = (q / W) | 0, ok = true; for (var dy = -r; dy <= r && ok; dy++) for (var dx = -r; dx <= r && ok; dx++) { var xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H || !set[yy * W + xx]) ok = false; } if (ok) er[q] = 1; });
             var um = inMask(er);
-            compRuns = compRuns.concat(fillRegion(um, bb, { angle: ang + 90, spacing: 2 / px, stitch: 3 / px, minLen: 1 / px, px: px, start: last, travel: travelIn(um, 12), route: routeIn(um) }));
+            compRuns = compRuns.concat(fillRegion(um, bb, { angle: ang + 90, spacing: 1.2 / px, stitch: 3 / px, minLen: 1 / px, px: px, start: last, travel: travelIn(um, 12), route: routeIn(um) }));
           }
-          compRuns = compRuns.concat(fillRegion(mask, bb, { angle: ang, spacing: opts.sketch ? 0.85 / px : spacing, stitch: opts.sketch ? 2.5 / px : stitch, jitter: opts.sketch ? 0.8 / px : 0, minLen: 0.6 / px, px: px, route: routeIn(mask), start: compRuns.length ? compRuns[compRuns.length - 1][compRuns[compRuns.length - 1].length - 1] : last, travel: travel }));
+          compRuns = compRuns.concat(fillRegion(mask, bb, { angle: ang, pull: opts.sketch ? 0 : 0.2 / px, spacing: opts.sketch ? 0.85 / px : spacing, stitch: opts.sketch ? 2.5 / px : stitch, jitter: opts.sketch ? 0.8 / px : 0, minLen: 0.6 / px, px: px, route: routeIn(mask), start: compRuns.length ? compRuns[compRuns.length - 1][compRuns[compRuns.length - 1].length - 1] : last, travel: travel }));
         }
         // join runs that can be reached by sewing inside the shape
         compRuns.forEach(function (run) {
@@ -770,7 +772,11 @@
         });
         // scraps reaching less than 1.5 mm (a sliver at the end of a fill row) would sew as a knot of tie stitches: leave them out
         var len = 0; for (var i = 1; i < pts.length; i++) len = Math.max(len, Math.hypot(pts[i][0] - pts[0][0], pts[i][1] - pts[0][1]));
-        return len < 15 ? [] : limitDrops(tie(pts));
+        if (len < 15) return [];
+        // lock stitches go in only where there is room; in a crowded spot the stitches around already hold the thread
+        var t = tie(pts), a0 = near(pts[0]) >= 3, a1 = near(pts[pts.length - 1]) >= 3;
+        if (a0) t.splice(1, 2); if (a1 && t.length > 3) t.splice(t.length - 2, 1);
+        return limitDrops(t);
       }).filter(function (run) { return run.length > 1; });
       b.rgb = Core.PEC[b.pec].slice(0, 3);
     });
