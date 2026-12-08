@@ -101,7 +101,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 4</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 4.1</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
@@ -404,7 +404,7 @@ const fitWidth = () => { S.width = Math.max(20, Math.min(S.width, maxWidth())); 
 const step = (d) => { S.width = Math.max(20, Math.min(maxWidth(), S.width + d)); changed(); };
 $('w-').onclick = () => step(-5); $('w+').onclick = () => step(5);
 $('c-').onclick = () => { S.colors = Math.max(1, S.colors - 1); changed(); };
-$('c+').onclick = () => { S.colors = Math.min(10, S.colors + 1); changed(); };
+$('c+').onclick = () => { S.colors = Math.min(20, S.colors + 1); changed(); };
 const labels = () => {
   $('wout').textContent = S.width + ' mm'; $('cout').textContent = S.colors;
   $('chint').textContent = S.colors === 1 ? 'One thread, so no thread changes.' : `Up to ${S.colors} threads, so at most ${S.colors - 1} thread change${S.colors > 2 ? 's' : ''}.`;
