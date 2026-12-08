@@ -69,6 +69,9 @@ label.row,.row{display:flex;align-items:center;justify-content:space-between;gap
 .ed .area{flex:1;position:relative;min-height:0}
 .ed canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .ed .tip{text-align:center;color:#b9c9cb;font-size:16px;margin:0 10px 6px}
+.sub{font-size:18px;margin:18px 0 0}
+input[type=range]{width:min(260px,100%);height:44px;accent-color:var(--pink)}
+.val{font-weight:800;color:var(--pink);margin-left:6px;font-size:16px}
 .shapes{margin-top:8px;font-size:16px;color:var(--soft)}
 .shapes button{font:inherit;font-weight:700;border:0;background:none;color:var(--pink);text-decoration:underline;cursor:pointer;padding:4px}
 .hint{color:var(--soft);font-size:16px;margin:-6px 0 6px}
@@ -118,7 +121,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.1</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
@@ -136,6 +139,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div class="busy" id="busy1">Working out the stitches…</div>
     <div class="view" id="view1" hidden>
       <button aria-pressed="true" data-v="stitch">Stitches</button>
+      <button aria-pressed="false" data-v="simp">Simplified</button>
       <button aria-pressed="false" data-v="pic">Picture</button>
     </div>
     <p class="facts" id="facts1"></p>
@@ -166,7 +170,13 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <p class="hint">Leave off for line drawings. Turn on if white parts like eyes go missing.</p>
       <div class="row"><span>Style</span><div class="seg" id="style"><button data-v="solid" aria-pressed="true">Solid</button><button data-v="sketch">Sketch</button></div></div>
       <p class="hint">Sketch sews open, hand-drawn looking strokes. Good for watercolour or pencil-style pictures.</p>
-      <div class="row"><span>Detail</span><div class="seg" id="detail"><button data-v="1">Simple</button><button data-v="2" aria-pressed="true">Normal</button><button data-v="3">Fine</button></div></div>
+      <h3 class="sub">Simplify the picture</h3>
+      <label class="row"><span>Smooth shading <small class="val" id="smoothv"></small></span><input type="range" id="smooth" min="0" max="6" step="1"></label>
+      <p class="hint">Higher flattens fur, shading and texture into clean patches.</p>
+      <label class="row"><span>Ignore bits smaller than <small class="val" id="minav"></small></span><input type="range" id="mina" min="0" max="7" step="1"></label>
+      <p class="hint">Higher removes specks and tiny patches. Lower keeps small details like eyes.</p>
+      <label class="row"><span>Keep black lines</span><span class="switch"><input type="checkbox" id="klines" checked><i></i></span></label>
+      <p class="hint">Keeps outlines, arms and whiskers even when they are thin. See the result with <b>Simplified</b> under the hoop.</p>
       <details>
         <summary>More options</summary>
         <div class="row"><span>Stitch direction</span><div class="seg" id="angle"><button data-v="auto" aria-pressed="true">Auto</button><button data-v="0">—</button><button data-v="45">╲</button><button data-v="90">|</button><button data-v="135">╱</button></div></div>
@@ -234,6 +244,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <h2><span class="step">1</span>Choose a picture</h2>
       <input type="file" id="file3" accept="image/*" hidden>
       <button class="big" id="pick3">Choose a picture</button>
+      <button class="big alt" id="paste3" style="margin-top:10px">Paste a picture</button>
       <p class="hint" style="margin:10px 0 0">Bold shapes cut best: silhouettes, logos, clip art and lettering.</p>
     </div>
     <div class="card">
@@ -394,6 +405,15 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div class="area"><canvas id="ecv"></canvas></div>
   <div class="bar"><button id="ecancel">Cancel</button><button id="edone" class="go">Done</button></div>
 </dialog>
+<dialog id="patch" aria-labelledby="patchTitle"><h2 id="patchTitle" style="margin:0 0 6px">This patch</h2>
+  <p class="hint" style="margin:0 0 12px">Fix how this patch of colour will be sewn.</p>
+  <div style="display:grid;gap:8px">
+    <button class="big alt" id="pMerge">Merge into the colour around it</button>
+    <button class="big alt" id="pColour">Change its colour…</button>
+    <button class="big alt" id="pRemove">Don't sew this patch</button>
+    <button class="big alt" id="pRemoveAll">Don't sew any of this colour</button>
+  </div>
+  <button class="big" id="pClose" style="margin-top:12px">Close</button></dialog>
 <dialog id="shape" aria-labelledby="shapeTitle"><h2 id="shapeTitle" style="margin:0 0 6px">This part</h2>
   <p class="hint" style="margin:0 0 12px" id="shapeSub"></p>
   <div class="shapebtns" id="shapeBtns" style="display:grid;gap:8px"></div>
@@ -411,8 +431,9 @@ const $ = id => document.getElementById(id);
 const PEC = EmbCore.PEC;
 const HOOPS = [[100,100,'100 × 100 mm (4 × 4 in)'],[130,180,'130 × 180 mm (5 × 7 in)'],[160,260,'160 × 260 mm (6 × 10 in)'],[200,200,'200 × 200 mm (8 × 8 in)'],[200,300,'200 × 300 mm (8 × 12 in)'],[240,360,'240 × 360 mm (9.5 × 14 in)']];
 const store = (() => { try { return JSON.parse(localStorage.getItem('pes-settings') || '{}'); } catch (e) { return {}; } })();
-const S = Object.assign({ hoop: 0, width: 90, colors: 4, bg: true, inner: false, detail: 2, style: 'solid', angle: 'auto', dens: 0.42, ul: true, ol: false }, store);
+const S = Object.assign({ hoop: 0, width: 90, colors: 4, bg: true, inner: false, detail: 2, smooth: 2, mina: 3, klines: true, style: 'solid', angle: 'auto', dens: 0.42, ul: true, ol: false }, store);
 const keep = () => { try { localStorage.setItem('pes-settings', JSON.stringify(S)); } catch (e) {} };
+let CB = { x0: 0, y0: 0, fw: 1, fh: 1 }; // the sewn part of the picture (see segPass)
 let img = null, result = null, blocks1 = null, blocks2 = null, view = 'stitch', baseName1 = 'Design';
 
 // downloads: inside Claude the page must ask the host; elsewhere a normal download works
@@ -433,18 +454,23 @@ HOOPS.forEach((h, i) => { const o = document.createElement('option'); o.value = 
 $('hoop').value = S.hoop;
 if (!S.v4) { S.angle = 'auto'; S.v4 = 1; } // Version 4: stitch direction follows each shape
 const segInit = (id, key, num = true) => { const el = $(id); el.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(String(b.dataset.v) === String(S[key]))); b.onclick = () => { S[key] = num && b.dataset.v !== 'auto' ? +b.dataset.v : b.dataset.v; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); changed(); }; }); };
-segInit('detail', 'detail'); segInit('style', 'style', false); segInit('angle', 'angle'); segInit('dens', 'dens');
+segInit('style', 'style', false);
+const MINA = [0.3, 0.6, 1, 2, 3, 5, 8, 12]; // mm²
+const simpLabels = () => { $('smoothv').textContent = ['off', 'a little', 'some', 'medium', 'more', 'lots', 'most'][S.smooth]; $('minav').textContent = MINA[S.mina] + ' mm²'; };
+$('smooth').value = S.smooth; $('mina').value = S.mina; $('klines').checked = S.klines; simpLabels();
+$('smooth').oninput = e => { S.smooth = +e.target.value; simpLabels(); changed(); };
+$('mina').oninput = e => { S.mina = +e.target.value; simpLabels(); changed(); };
+$('klines').onchange = e => { S.klines = e.target.checked; changed(); }; segInit('angle', 'angle'); segInit('dens', 'dens');
 $('bg').checked = S.bg; $('inner').checked = S.inner;
 $('inner').onchange = e => { S.inner = e.target.checked; changed(); }; $('ul').checked = S.ul; $('ol').checked = S.ol;
 $('bg').onchange = e => { S.bg = e.target.checked; changed(); };
 $('ul').onchange = e => { S.ul = e.target.checked; changed(); };
 $('ol').onchange = e => { S.ol = e.target.checked; changed(); };
 $('hoop').onchange = e => { S.hoop = +e.target.value; fitWidth(); changed(); };
-const maxWidth = () => { const h = HOOPS[S.hoop]; const ar = img ? img.width / img.height : 1; return Math.floor(Math.min(h[0] - 10, (h[1] - 10) * ar)); };
+const maxWidth = () => { const h = HOOPS[S.hoop]; const ar = 1 / ratio(); return Math.floor(Math.min(h[0] - 10, (h[1] - 10) * ar)); };
 const fitWidth = () => { S.width = Math.max(20, Math.min(S.width, maxWidth())); };
 const step = (d) => { S.width = Math.max(20, Math.min(maxWidth(), S.width + d)); changed(); };
 $('w-').onclick = () => step(-5); $('w+').onclick = () => step(5);
-const ratio = () => img ? img.height / img.width : 1;
 const setW = w => { S.width = Math.max(20, Math.min(maxWidth(), Math.round(w))); changed(); };
 $('h-').onclick = () => setW((Math.round(S.width * ratio()) - 5) / ratio());
 $('h+').onclick = () => setW((Math.round(S.width * ratio()) + 5) / ratio());
@@ -454,7 +480,7 @@ $('hin').onchange = e => { const v = +e.target.value; if (v > 0) setW(v / ratio(
 $('c-').onclick = () => { S.colors = Math.max(1, S.colors - 1); changed(); };
 $('c+').onclick = () => { S.colors = Math.min(20, S.colors + 1); changed(); };
 const labels = () => {
-  $('win').value = S.width; $('hin').value = Math.round(S.width * (img ? img.height / img.width : 1)); $('cout').textContent = S.colors;
+  $('win').value = S.width; $('hin').value = Math.round(S.width * ratio()); $('cout').textContent = S.colors;
   $('chint').textContent = S.colors === 1 ? 'One thread, so no thread changes.' : `Up to ${S.colors} threads, so at most ${S.colors - 1} thread change${S.colors > 2 ? 's' : ''}.`;
 };
 
@@ -474,23 +500,24 @@ function loadPicture(blob, name) {
   im.src = url;
 }
 function setPicture(p) {
-  img = p; styles1 = {}; swaps1 = {}; shapes1 = [];
+  img = p; styles1 = {}; swaps1 = {}; shapes1 = []; patchOps1 = []; CB = { x0: 0, y0: 0, fw: 1, fh: 1 };
   $('empty1').hidden = true; $('view1').hidden = false; $('edit1').hidden = false;
   fitWidth(); changed();
 }
 // ---------- paste ----------
-$('paste1').onclick = async () => {
+$('paste1').onclick = () => pasteInto(loadPicture);
+async function pasteInto(load) {
   try {
     if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('no clipboard');
     const items = await navigator.clipboard.read();
-    for (const it of items) { const t = it.types.find(x => x.startsWith('image/')); if (t) { loadPicture(await it.getType(t), 'Pasted'); return; } }
+    for (const it of items) { const t = it.types.find(x => x.startsWith('image/')); if (t) { load(await it.getType(t), 'Pasted'); return; } }
     toast('There is no picture to paste yet. In Safari, press and hold a picture, tap Copy, then try again.');
   } catch (err) { toast('Could not paste. In Safari, press and hold a picture, tap Copy, then tap Paste a picture again.'); }
-};
+}
 document.addEventListener('paste', e => {
-  if ($('p-pic').hidden) return;
+  const load = !$('p-pic').hidden ? loadPicture : !$('p-cut').hidden ? loadCut : null; if (!load) return;
   const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => x.type.startsWith('image/'));
-  if (f) { e.preventDefault(); loadPicture(f, 'Pasted'); }
+  if (f) { e.preventDefault(); load(f, 'Pasted'); }
 });
 // Trim plain margins (white page, grey box behind the subject) so the design width means the subject's width
 function autoCrop(im) {
@@ -524,28 +551,140 @@ function autoCrop(im) {
 const cleanName = n => (n.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 8) || 'Design');
 
 // per-colour choices for the picture tab, keyed by the colour the picture gave
+let simp1 = null, patchOps1 = []; // patch fixes made in the Simplified view: {fx, fy, act, pec}
 let styles1 = {}, swaps1 = {}, shapes1 = []; // shapes1: [{l, fx, fy, style}] one part's own stitch type
+// CB: the part of the picture that is actually sewn, as fractions of the whole picture.
+// The width and height she types are the size of that part, not of the whole picture.
+function ratio() { return img ? (img.height * CB.fh) / (img.width * CB.fw) : 1; }
+const toFull = (fx, fy) => ({ fx: CB.x0 + fx * CB.fw, fy: CB.y0 + fy * CB.fh });
+// The picture is always simplified on the same grid (900 px on its long side), whatever size she asks for,
+// so her patch fixes land on exactly the same patches every time. Only the sewn part is then cut out and stitched.
+let segCache = null;
+function segFull(opts) {
+  const k = 900 / Math.max(img.width, img.height), W = Math.max(8, Math.round(img.width * k)), H = Math.max(8, Math.round(img.height * k));
+  const px = (S.width / CB.fw) / W, key = JSON.stringify([opts.colors, opts.removeBg, opts.keepInner, opts.sketch, opts.smooth, opts.minArea, opts.keepLines, Math.round(px * 1000)]);
+  if (!segCache || segCache.img !== img || segCache.key !== key) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, W, H);
+    const seg = Digitize.digitize({ width: W, height: H, data: g.getImageData(0, 0, W, H).data }, Object.assign({}, opts, { px, segmentOnly: true }));
+    segCache = { img, key, labels: seg.labels, W, H };
+  }
+  const lab = Int16Array.from(segCache.labels); applyPatchOps(lab, W, H);
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (lab[y * W + x] >= 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = W - 1; y1 = H - 1; }
+  const m = 2; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W - 1, x1 + m); y1 = Math.min(H - 1, y1 + m);
+  return { lab, W, H, box: [x0, y0, x1, y1], cb: { x0: x0 / W, y0: y0 / H, fw: (x1 - x0 + 1) / W, fh: (y1 - y0 + 1) / H } };
+}
 function run() {
-  const h = HOOPS[S.hoop], wmm = S.width, hmm = wmm * img.height / img.width;
-  const px = Math.max(0.3, Math.max(wmm, hmm) / 650);
-  const W = Math.max(8, Math.round(wmm / px)), H = Math.max(8, Math.round(hmm / px));
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, W, H);
-  const data = g.getImageData(0, 0, W, H);
   try {
-    result = Digitize.digitize({ width: W, height: H, data: data.data }, { colors: S.colors, removeBg: S.bg, keepInner: S.inner, angle: S.angle, spacingMM: S.dens, stitchMM: 3.5, underlay: S.ul, outline: S.ol ? 20 : 0, detail: S.detail, sketch: S.style === 'sketch', px, styles: styles1, shapes: shapes1.map(o => ({ l: o.l, x: Math.floor(o.fx * W), y: Math.floor(o.fy * H), style: o.style })) });
+    const opts = { colors: S.colors, removeBg: S.bg, keepInner: S.inner, angle: S.angle, spacingMM: S.dens, stitchMM: 3.5, underlay: S.ul, outline: S.ol ? 20 : 0, sketch: S.style === 'sketch',
+      smooth: S.smooth, minArea: MINA[S.mina], keepLines: S.klines, styles: styles1 };
+    // 1) the Simplified picture: flat patches of thread colour, with her patch fixes applied
+    let p = segFull(opts);
+    if (Math.abs(p.cb.fw - CB.fw) > 0.02) { CB = p.cb; p = segFull(opts); } // the sewn part changed size: speck size depends on it
+    CB = p.cb;
+    // 2) cut out the sewn part; make it finer if it is only a small part of the picture
+    const [x0, y0, x1, y1] = p.box, cw = x1 - x0 + 1, ch = y1 - y0 + 1, want = Math.max(0.3, Math.max(S.width, S.width * ch / cw) / 650);
+    const raw = S.width / cw, pt = raw > want ? Math.max(want, raw / 4) : Math.max(0.2, raw);
+    const W = Math.max(8, Math.round(S.width / pt)), H = Math.max(8, Math.round(W * ch / cw)), px = S.width / W, sx = cw / W, sy = ch / H;
+    const lab = new Int16Array(W * H);
+    for (let y = 0; y < H; y++) { const r = (y0 + Math.min(ch - 1, Math.floor((y + 0.5) * sy))) * p.W + x0; for (let x = 0; x < W; x++) lab[y * W + x] = p.lab[r + Math.min(cw - 1, Math.floor((x + 0.5) * sx))]; }
+    simp1 = { labels: lab, W, H, px, canvas: null };
+    // 3) the stitches, made from that simplified picture
+    const shapes = shapes1.map(o => ({ l: o.l, x: Math.floor((o.fx - CB.x0) / CB.fw * W), y: Math.floor((o.fy - CB.y0) / CB.fh * H), style: o.style }));
+    result = Digitize.digitize({ width: W, height: H, data: null }, Object.assign({}, opts, { px, shapes, preLabels: lab }));
     result.px = px;
     blocks1 = result.blocks; blocks1.maxStitch = 70; blocks1.forEach(b => { if (b.label !== undefined && swaps1[b.label]) b.pec = swaps1[b.label]; }); // 7 mm: long loose stitches catch and pull
   } catch (err) { console.error(err); toast('Something went wrong with that picture.'); blocks1 = null; }
   $('busy1').style.display = 'none';
-  draw1(); threads(blocks1, 'threads1', 'tcard1', draw1); facts(blocks1, 'facts1'); $('save1').disabled = !(blocks1 && blocks1.length);
+  if (S.width > maxWidth()) { fitWidth(); changed(); return; } // the sewn part got taller: keep it inside the hoop
+  labels(); draw1(); threads(blocks1, 'threads1', 'tcard1', draw1); facts(blocks1, 'facts1'); $('save1').disabled = !(blocks1 && blocks1.length);
   $('taphint1').hidden = !(blocks1 && blocks1.length) || view !== 'stitch';
   shapesNote();
 }
+function patchAt(lab, W, H, fx, fy, want) { // the pixel under a tap and the whole patch it belongs to (only of colour want, when given)
+  const x = Math.floor(fx * W), y = Math.floor(fy * H); let hit = -1, best = 1e9; const r = 4;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H || lab[Y * W + X] < 0 || (want !== undefined && lab[Y * W + X] !== want)) continue; const d = dx * dx + dy * dy; if (d < best) { best = d; hit = Y * W + X; } }
+  if (hit < 0) return null;
+  const L = lab[hit], list = [hit], seen = new Uint8Array(W * H); seen[hit] = 1;
+  for (let i = 0; i < list.length; i++) { const p = list[i], px0 = p % W; for (const q of [px0 > 0 ? p - 1 : -1, px0 < W - 1 ? p + 1 : -1, p - W, p + W]) if (q >= 0 && q < W * H && !seen[q] && lab[q] === L) { seen[q] = 1; list.push(q); } }
+  return { L, list, seen };
+}
+// A patch fix is remembered by its colour, a point deep inside it and its box (as fractions of the whole picture),
+// so it still finds the same patch when the picture is worked out again at another size.
+function opPatches(lab, W, H, op) {
+  const lists = [], seen = new Uint8Array(W * H), pt = patchAt(lab, W, H, op.fx, op.fy, op.L);
+  if (pt) { lists.push(pt); pt.list.forEach(p => seen[p] = 1); }
+  if (op.box) { // and any piece of the same colour lying wholly inside its box (a patch can split in two at another size)
+    const mx = 0.01 + 2 / W, my = 0.01 + 2 / H, X0 = Math.floor((op.box[0] - mx) * W), X1 = Math.ceil((op.box[2] + mx) * W), Y0 = Math.floor((op.box[1] - my) * H), Y1 = Math.ceil((op.box[3] + my) * H);
+    for (let y = Math.max(0, Y0); y < Math.min(H, Y1); y++) for (let x = Math.max(0, X0); x < Math.min(W, X1); x++) {
+      const i = y * W + x; if (seen[i] || lab[i] !== op.L) continue;
+      const list = [i], here = new Uint8Array(0); seen[i] = 1; let inside = true;
+      for (let k = 0; k < list.length; k++) { const q = list[k], qx = q % W, qy = (q / W) | 0; if (qx < X0 || qx >= X1 || qy < Y0 || qy >= Y1) inside = false;
+        for (const r of [qx > 0 ? q - 1 : -1, qx < W - 1 ? q + 1 : -1, q - W, q + W]) if (r >= 0 && r < W * H && !seen[r] && lab[r] === op.L) { seen[r] = 1; list.push(r); } }
+      if (inside) { const s2 = new Uint8Array(W * H); list.forEach(q => s2[q] = 1); lists.push({ L: op.L, list, seen: s2 }); }
+    }
+  }
+  return lists;
+}
+function applyPatchOps(lab, W, H) {
+  patchOps1.forEach(op => {
+    if (op.act === 'removeAll') { for (let p = 0; p < W * H; p++) if (lab[p] === op.L) lab[p] = -1; return; }
+    opPatches(lab, W, H, op).forEach(pt => { // never touches another colour
+      if (op.act === 'remove') pt.list.forEach(p => lab[p] = -1);
+      else if (op.act === 'colour') pt.list.forEach(p => lab[p] = op.pec);
+      else if (op.act === 'merge') { // the colour that surrounds it most
+        const cnt = new Map();
+        pt.list.forEach(p => { const x = p % W; for (const q of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (q >= 0 && q < W * H && !pt.seen[q]) cnt.set(lab[q], (cnt.get(lab[q]) || 0) + 1); });
+        let to = -1, n = -1; cnt.forEach((v, k) => { if (v > n) { n = v; to = k; } });
+        pt.list.forEach(p => lab[p] = to);
+      }
+    });
+  });
+}
+function deepest(list, seen, W, H) { // the pixel of a patch furthest from its edge
+  const d = new Map(), q = [];
+  list.forEach(p => { const x = p % W; for (const r of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (r < 0 || r >= W * H || !seen[r]) { d.set(p, 0); q.push(p); break; } });
+  let last = q.length ? q[0] : list[0];
+  for (let k = 0; k < q.length; k++) { const p = q[k], x = p % W; last = p; for (const r of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (r >= 0 && r < W * H && seen[r] && !d.has(r)) { d.set(r, d.get(p) + 1); q.push(r); } }
+  return last;
+}
+let patchTap = null;
+function openPatch(fx, fy) {
+  const pt = patchAt(simp1.labels, simp1.W, simp1.H, fx, fy); if (!pt) return;
+  const W = simp1.W, H = simp1.H, c = deepest(pt.list, pt.seen, W, H); let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  pt.list.forEach(p => { const x = p % W, y = (p / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; });
+  const a = toFull(x0 / W, y0 / H), b = toFull((x1 + 1) / W, (y1 + 1) / H);
+  patchTap = Object.assign({ L: pt.L, box: [a.fx, a.fy, b.fx, b.fy] }, toFull((c % W + 0.5) / W, (Math.floor(c / W) + 0.5) / H));
+  const name = PEC[pt.L][3];
+  $('patchTitle').textContent = 'This patch (' + name + ')';
+  $('pRemoveAll').textContent = "Don't sew any " + name;
+  $('patch').showModal();
+}
+const addOp = (act, pec) => { patchOps1.push(Object.assign({ act, pec }, patchTap)); $('patch').close(); changed(); };
+$('pMerge').onclick = () => addOp('merge'); $('pRemove').onclick = () => addOp('remove'); $('pRemoveAll').onclick = () => addOp('removeAll');
+$('pColour').onclick = () => { $('patch').close(); choose(0, v => addOp('colour', v)); };
+$('pClose').onclick = () => $('patch').close();
+function simpCanvas() {
+  if (!simp1) return null; if (simp1.canvas) return simp1.canvas;
+  const { labels, W, H } = simp1, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'), id = g.createImageData(W, H);
+  for (let p = 0; p < W * H; p++) { const l = labels[p]; if (l < 0) continue; const col = PEC[swaps1[l] || l]; id.data[p * 4] = col[0]; id.data[p * 4 + 1] = col[1]; id.data[p * 4 + 2] = col[2]; id.data[p * 4 + 3] = 255; }
+  g.putImageData(id, 0, 0); return (simp1.canvas = c);
+}
 function shapesNote() {
-  const el = $('shapes1'); el.hidden = !shapes1.length; if (!shapes1.length) return;
-  el.innerHTML = `${shapes1.length} part${shapes1.length > 1 ? 's have' : ' has'} its own stitch type. `;
-  const b = document.createElement('button'); b.textContent = 'Undo all part changes'; b.onclick = () => { shapes1 = []; changed(); }; el.appendChild(b);
+  const el = $('shapes1'); el.hidden = !shapes1.length && !patchOps1.length; el.innerHTML = '';
+  if (patchOps1.length) {
+    el.append(`${patchOps1.length} patch fix${patchOps1.length > 1 ? 'es' : ''} in the Simplified picture. `);
+    const u = document.createElement('button'); u.textContent = 'Undo last'; u.onclick = () => { patchOps1.pop(); changed(); };
+    const a = document.createElement('button'); a.textContent = 'Undo all'; a.onclick = () => { patchOps1 = []; changed(); };
+    el.append(u, a, document.createElement('br'));
+  }
+  if (shapes1.length) {
+    el.append(`${shapes1.length} part${shapes1.length > 1 ? 's have' : ' has'} its own stitch type. `);
+    const b = document.createElement('button'); b.textContent = 'Undo all part changes'; b.onclick = () => { shapes1 = []; changed(); }; el.appendChild(b);
+  }
 }
 // ---------- picture editor: crop, turn, flip, rub out ----------
 const ED = { cv: null, mode: 'crop', brush: 28, undo: [], crop: null, k: 1, ox: 0, oy: 0, drag: null, bg: null, cursor: null };
@@ -651,11 +790,16 @@ $('edone').onclick = () => {
   $('edit').close(); setPicture(S.bg ? autoCrop(c) : c);
 };
 new ResizeObserver(() => edDraw()).observe($('ecv'));
-window.__pes = () => ({ ED, result, frame1, shapes1 }); // for automated tests
+window.__pes = () => ({ ED, result, frame1, shapes1, simp: simp1, CB }); // for automated tests
 // ---------- tap a part of the stitches to change just that part ----------
 let frame1 = null;
 const STYLE_NAMES = [['auto', 'Automatic'], ['fill', 'Fill'], ['satin', 'Satin'], ['line', 'Outline only'], ['skip', "Don't sew this part"]];
 $('cv1').addEventListener('click', e => {
+  if (view === 'simp' && simp1 && frame1) {
+    const cv = $('cv1'), k = cv.width / cv.clientWidth, sx = e.offsetX * k, sy = e.offsetY * k;
+    const fx = ((sx - frame1.ox) / frame1.s / 10 / simp1.px + simp1.W / 2) / simp1.W, fy = ((sy - frame1.oy) / frame1.s / 10 / simp1.px + simp1.H / 2) / simp1.H;
+    openPatch(fx, fy); return;
+  }
   if (view !== 'stitch' || !result || !result.labels || !frame1) return;
   const cv = $('cv1'), k = cv.width / cv.clientWidth, sx = e.offsetX * k, sy = e.offsetY * k;
   const W = result.W, H = result.H, lab = result.labels, px = result.px;
@@ -671,7 +815,7 @@ $('cv1').addEventListener('click', e => {
   // the whole part: pixels of this colour joined to the tapped one
   const part = new Uint8Array(W * H), st = [hit]; part[hit] = 1;
   while (st.length) { const p = st.pop(), px0 = p % W; [px0 > 0 ? p - 1 : -1, px0 < W - 1 ? p + 1 : -1, p - W, p + W].forEach(q => { if (q >= 0 && q < W * H && !part[q] && lab[q] === L) { part[q] = 1; st.push(q); } }); }
-  const inPart = o => o.l === L && part[Math.floor(o.fy * H) * W + Math.floor(o.fx * W)];
+  const inPart = o => { const X = Math.floor((o.fx - CB.x0) / CB.fw * W), Y = Math.floor((o.fy - CB.y0) / CB.fh * H); return o.l === L && X >= 0 && Y >= 0 && X < W && Y < H && part[Y * W + X]; };
   const cur = (shapes1.find(inPart) || {}).style || 'auto';
   const name = PEC[swaps1[L] || L][3];
   $('shapeTitle').textContent = 'This part (' + name + ')';
@@ -681,7 +825,7 @@ $('cv1').addEventListener('click', e => {
     const b = document.createElement('button'); b.className = 'big' + (v === cur ? '' : ' alt'); b.textContent = (v === cur ? '✓ ' : '') + t;
     b.onclick = () => {
       shapes1 = shapes1.filter(o => !inPart(o));
-      if (v !== 'auto') shapes1.push({ l: L, fx: (hit % W + 0.5) / W, fy: (Math.floor(hit / W) + 0.5) / H, style: v });
+      if (v !== 'auto') shapes1.push(Object.assign({ l: L, style: v }, toFull((hit % W + 0.5) / W, (Math.floor(hit / W) + 0.5) / H)));
       $('shape').close(); changed();
     };
     box.appendChild(b);
@@ -716,7 +860,8 @@ function drawStitches(g, f, blocks) {
 function draw1() {
   const cv = $('cv1'); if ($('p-pic').hidden) return; const g = sizeCanvas(cv); const h = HOOPS[S.hoop];
   const f = hoopFrame(g, cv, h[0], h[1]); frame1 = f;
-  if (img && view === 'pic') { const w = S.width * 10 * f.s, hh = w * img.height / img.width; g.drawImage(img, f.ox - w / 2, f.oy - hh / 2, w, hh); }
+  if (img && view === 'pic') { const w = S.width / CB.fw * 10 * f.s, hh = w * img.height / img.width; g.drawImage(img, f.ox - (CB.x0 + CB.fw / 2) * w, f.oy - (CB.y0 + CB.fh / 2) * hh, w, hh); }
+  else if (view === 'simp' && simpCanvas()) { const c = simpCanvas(), w = simp1.W * simp1.px * 10 * f.s, hh = simp1.H * simp1.px * 10 * f.s; g.imageSmoothingEnabled = false; g.drawImage(c, f.ox - w / 2, f.oy - hh / 2, w, hh); g.imageSmoothingEnabled = true; }
   else if (blocks1) drawStitches(g, f, blocks1);
   g.restore();
 }
@@ -726,7 +871,7 @@ function draw2() {
   if (blocks2) { const e = ext(blocks2); hw = Math.max(100, Math.ceil((e[2] - e[0]) / 10) + 10); hh = Math.max(100, Math.ceil((e[3] - e[1]) / 10) + 10); }
   const f = hoopFrame(g, cv, hw, hh); if (blocks2) drawStitches(g, f, blocks2); g.restore();
 }
-$('view1').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; $('view1').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $('taphint1').hidden = view !== 'stitch' || !blocks1; $('cv1').classList.toggle('tappable', view === 'stitch'); draw1(); });
+$('view1').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; $('view1').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $('taphint1').hidden = view === 'pic' || !blocks1; $('taphint1').textContent = view === 'simp' ? 'Tap a patch to merge it, change its colour or leave it out.' : 'Tap any part of the stitches to choose how just that part is sewn.'; $('cv1').classList.toggle('tappable', view !== 'pic'); draw1(); });
 const ro = new ResizeObserver(() => { draw1(); draw2(); draw3(); }); ro.observe($('fig1')); ro.observe($('cv2')); ro.observe($('fig3'));
 
 function ext(blocks) { const all = []; blocks.forEach(b => b.runs.forEach(r => r.forEach(p => all.push(p)))); return EmbCore.bounds(all); }
@@ -762,7 +907,7 @@ function threads(blocks, listId, cardId, redraw) {
     sw.className = 'sw'; sw.style.background = `rgb(${PEC[b.pec].slice(0, 3)})`; sw.setAttribute('aria-label', 'Change thread ' + PEC[b.pec][3]);
     nm.className = 'nm'; nm.textContent = PEC[b.pec][3];
     const sm = document.createElement('small'); sm.textContent = b.outline ? 'Outline' : (b.area ? Math.round(b.area / 100) + ' cm² of stitching' : ''); nm.appendChild(sm);
-    sw.onclick = () => choose(b.pec, v => { b.pec = v; if (b.label !== undefined && blocks === blocks1) swaps1[b.label] = v; threads(blocks, listId, cardId, redraw); redraw(); facts(blocks, cardId === 'tcard1' ? 'facts1' : 'facts2'); });
+    sw.onclick = () => choose(b.pec, v => { b.pec = v; if (b.label !== undefined && blocks === blocks1) swaps1[b.label] = v; if (simp1) simp1.canvas = null; threads(blocks, listId, cardId, redraw); redraw(); facts(blocks, cardId === 'tcard1' ? 'facts1' : 'facts2'); });
     li.append(sw, nm);
     if (b.label !== undefined && blocks === blocks1 && !b.outline) {
       // how this colour is sewn
@@ -845,12 +990,13 @@ function labels3() {
 }
 function changed3() { labels3(); keep3(); if (!img3) return; clearTimeout(t3); $('busy3').style.display = 'grid'; t3 = setTimeout(run3, 350); }
 $('pick3').onclick = () => $('file3').click();
-$('file3').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  $('name3').value = f.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 30) || 'Design';
+$('file3').onchange = e => { const f = e.target.files[0]; if (!f) return; e.target.value = ''; loadCut(f, f.name); };
+function loadCut(blob, name) {
+  $('name3').value = String(name || '').replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 30) || 'Design';
   const im = new Image(); im.onload = () => { img3 = im; $('empty3').hidden = true; C.width = Math.min(C.width, cmax()); changed3(); };
-  im.onerror = () => toast('That picture could not be opened. Try a JPG or PNG.'); im.src = URL.createObjectURL(f); e.target.value = '';
-};
+  im.onerror = () => toast('That picture could not be opened. Try a JPG or PNG.'); im.src = URL.createObjectURL(blob);
+}
+$('paste3').onclick = () => pasteInto(loadCut);
 function run3() {
   const wmm = C.width, hmm = wmm * img3.height / img3.width, px = Math.max(0.15, Math.max(wmm, hmm) / 900);
   const W = Math.max(8, Math.round(wmm / px)), H = Math.max(8, Math.round(hmm / px));

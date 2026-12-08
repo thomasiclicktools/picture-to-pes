@@ -224,6 +224,19 @@
     for (var y = bb[1]; y < bb[3]; y++) for (var x = bb[0]; x < bb[2]; x++) m[(y - oy) * w + x - ox] = set[y * W + x];
     return { m: m, w: w, h: h, ox: ox, oy: oy };
   }
+  function thickParts(comp, set, bb, W, H, r) { // blobs on a line drawing (a mitten on an arm): parts wider than 2r, as their own masks
+    var x0 = Math.max(0, bb[0] - 1), y0 = Math.max(0, bb[1] - 1), x1 = Math.min(W, bb[2] + 1), y1 = Math.min(H, bb[3] + 1), w = x1 - x0, h = y1 - y0;
+    var c = { w: w, h: h, m: new Uint8Array(w * h) }, x, y, out = [];
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) c.m[y * w + x] = set[(y + y0) * W + x + x0];
+    var d = distT(c), grown = new Uint8Array(W * H), any = false;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (d[y * w + x] > r + 0.5) {
+      any = true;
+      for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) { if (dx * dx + dy * dy > r * r + r) continue; var X = x + x0 + dx, Y = y + y0 + dy; if (X >= 0 && Y >= 0 && X < W && Y < H && set[Y * W + X]) grown[Y * W + X] = 1; }
+    }
+    if (!any) return out;
+    components(grown, W, H, 1).forEach(function (cc) { out.push(cc); });
+    return out;
+  }
   function distT(c) { // chamfer distance to the nearest outside pixel (1 next to the edge)
     var w = c.w, h = c.h, d = new Float32Array(w * h), R = Math.SQRT2, x, y, p;
     for (p = 0; p < w * h; p++) d[p] = c.m[p] ? 1e6 : 0;
@@ -358,12 +371,56 @@
   }
 
   /* opts: colors (max threads), removeBg, angle, spacingMM, stitchMM, underlay, outline (pec index or 0), detail 1..3, px (mm per pixel) */
-  function digitize(img, opts) {
+  // edge-keeping smoothing: average each pixel with neighbours of a similar colour, so fur texture
+  // and soft shading flatten out but the edges between different colours stay sharp
+  function smoothImage(src, W, H, n) {
+    var a = new Uint8ClampedArray(src), b = new Uint8ClampedArray(src.length), T = 34 + n * 6;
+    for (var it = 0; it < n * 2; it++) {
+      for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+        var i = (y * W + x) * 4, r = a[i], g = a[i + 1], bl = a[i + 2], sr = 0, sg = 0, sb = 0, c = 0;
+        for (var dy = -1; dy <= 1; dy++) { var yy = y + dy; if (yy < 0 || yy >= H) continue;
+          for (var dx = -1; dx <= 1; dx++) { var xx = x + dx; if (xx < 0 || xx >= W) continue;
+            var j = (yy * W + xx) * 4; if (a[j + 3] < 128) continue;
+            if (Math.abs(a[j] - r) + Math.abs(a[j + 1] - g) + Math.abs(a[j + 2] - bl) > T) continue;
+            sr += a[j]; sg += a[j + 1]; sb += a[j + 2]; c++; } }
+        if (c) { b[i] = sr / c; b[i + 1] = sg / c; b[i + 2] = sb / c; } else { b[i] = r; b[i + 1] = g; b[i + 2] = bl; }
+        b[i + 3] = a[i + 3];
+      }
+      var t = a; a = b; b = t;
+    }
+    return a;
+  }
+  // near-black pixels go back in as black after the clean-up, so thin outlines, arms and whiskers survive
+  function keepDark(lab, data, W, H, px) {
+    var N = W * H, dark = new Uint8Array(N), sum = [0, 0, 0, 0], isDark = function (i) { return data[i + 3] >= 128 && Core.lab(data[i], data[i + 1], data[i + 2])[0] < 26; };
+    // if the background itself is dark, leave it alone
+    var bd = 0, bt = 0; for (var x = 0; x < W; x += 3) { bt += 2; if (isDark(x * 4)) bd++; if (isDark(((H - 1) * W + x) * 4)) bd++; }
+    var darkBg = bd > bt * 0.5;
+    for (var p = 0; p < N; p++) {
+      var i = p * 4; if (darkBg && lab[p] < 0) continue;
+      if (isDark(i)) { dark[p] = 1; sum[0] += data[i]; sum[1] += data[i + 1]; sum[2] += data[i + 2]; sum[3]++; }
+    }
+    if (sum[3] < 4) return;
+    var black = Core.nearestPec([sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3]].map(Math.round));
+    // drop dark dust smaller than about 0.3 mm²
+    var min = Math.max(2, Math.round(0.3 / (px * px)));
+    components(dark, W, H, 1).forEach(function (c) { if (c.length >= min) c.forEach(function (q) { lab[q] = black; }); });
+  }
+  function fromLabels(src, W, H) {
+    var lab = Int16Array.from(src), area = {};
+    for (var p = 0; p < W * H; p++) if (lab[p] >= 0) area[lab[p]] = (area[lab[p]] || 0) + 1;
+    return { labels: lab, W: W, H: H, area: area, order: Object.keys(area).map(Number).sort(function (a, b) { return area[b] - area[a]; }) };
+  }
+
+  // ----- turn the picture into flat patches of Brother thread colours -----
+  function segment(img, opts) {
     var W = img.width, H = img.height, data = img.data, N = W * H, rand = rng(12345);
     var BG = -1, lab = new Int16Array(N).fill(BG), opaque = [], transparent = 0;
     for (var p = 0; p < N; p++) { if (data[p * 4 + 3] >= 128) opaque.push(p * 4); else transparent++; }
-    if (!opaque.length) return { blocks: [], labels: lab, W: W, H: H };
+    if (!opaque.length) return { labels: lab, W: W, H: H, order: [], area: {} };
     var useAlpha = transparent > N * 0.01;
+    var orig = data;
+    if (opts.smooth > 0) data = smoothImage(data, W, H, opts.smooth);
     // a few extra clusters so small but distinct colours (a red mouth) are not swallowed; trimmed to the limit later
     var k = Math.max(1, opts.colors + 3 + (opts.removeBg ? 1 : 0));
     var km = kmeans(data, opaque, k, rand);
@@ -407,8 +464,10 @@
     })();
     for (p = 0; p < N; p++) if (lab[p] >= 0) lab[p] = pecOf[lab[p]];
     var det = opts.detail || 2;
-    lab = majority(lab, W, H, opts.sketch ? 0 : [3, 2, 1][det - 1]);
-    var minPx = Math.max(4, Math.round((opts.sketch ? [3, 1.2, 0.6] : [6, 2.5, 1])[det - 1] / (opts.px * opts.px)));
+    var passes = opts.smooth !== undefined ? Math.min(3, Math.ceil(opts.smooth / 2)) : [3, 2, 1][det - 1];
+    lab = majority(lab, W, H, opts.sketch ? 0 : passes);
+    var minPx = opts.minArea !== undefined ? Math.max(2, Math.round(opts.minArea / (opts.px * opts.px)))
+      : Math.max(4, Math.round((opts.sketch ? [3, 1.2, 0.6] : [6, 2.5, 1])[det - 1] / (opts.px * opts.px)));
     var labels = Array.from(new Set(Array.from(lab))).filter(function (v) { return v !== BG; });
     labels = Array.from(new Set(Array.from(lab))).filter(function (v) { return v !== BG; });
     lab = removeSpecks(lab, W, H, labels.concat([BG]), minPx);
@@ -428,10 +487,20 @@
       labels = keep;
     }
     lab = removeSpecks(lab, W, H, labels.concat([BG]), minPx);
+    if (opts.keepLines) keepDark(lab, orig, W, H, opts.px);
     // order: biggest areas first, small details on top
     var area = {}; for (p = 0; p < N; p++) if (lab[p] !== BG) area[lab[p]] = (area[lab[p]] || 0) + 1;
     labels = Object.keys(area).map(Number).sort(function (a, b) { return area[b] - area[a]; });
-    if (opts.segmentOnly) return { labels: lab, W: W, H: H, order: labels, area: area };
+    return { labels: lab, W: W, H: H, order: labels, area: area };
+  }
+
+  function digitize(img, opts) {
+    var W = img.width, H = img.height, N = W * H, BG = -1, p;
+    // the patches either come from the picture, or ready-made (edited in the Simplified view)
+    var seg = opts.preLabels ? fromLabels(opts.preLabels, W, H) : segment(img, opts);
+    if (opts.segmentOnly) return seg;
+    var lab = seg.labels, labels = seg.order, area = seg.area;
+    if (!labels.length) return { blocks: [], skipped: [], labels: lab, W: W, H: H };
 
     var px = opts.px, spacing = opts.spacingMM / px, stitch = opts.stitchMM / px, styles = opts.styles || {};
     var order = {}; labels.forEach(function (l, i) { order[l] = i; });
@@ -603,6 +672,15 @@
               function (P) { return satinAlong(resampleOpen(P, wide / px), mask, so); }); // satin coming back
           }
           if (run.length > 1) compRuns.push(run);
+          if (style === 'auto' && !opts.sketch) { // solid blobs on a line or band (a mitten on an arm) are filled too, not just drawn round
+            thickParts(comp, set, bb, W, H, Math.max(2, Math.round(Math.max(0.7, 0.8 * info.medW) / px))).forEach(function (cc) {
+              if (cc.length * px * px < 4) return;
+              var tm = new Uint8Array(N), tb = [W, H, 0, 0];
+              cc.forEach(function (q) { tm[q] = 1; var x = q % W, y = (q / W) | 0; if (x < tb[0]) tb[0] = x; if (y < tb[1]) tb[1] = y; if (x + 1 > tb[2]) tb[2] = x + 1; if (y + 1 > tb[3]) tb[3] = y + 1; });
+              var m2 = inMask(tm), lr = compRuns[compRuns.length - 1];
+              compRuns = compRuns.concat(fillRegion(m2, tb, { angle: pcaAngle(cc, W), spacing: spacing, stitch: stitch, minLen: 0.6 / px, px: px, route: routeIn(m2), start: lr ? lr[lr.length - 1] : last, travel: travelIn(m2, 12) }));
+            });
+          }
         } else if (kind === 'edge') {
           contours(function (x, y) { return x >= 0 && y >= 0 && x < W && y < H && set[y * W + x] === 1; }, W, H).forEach(function (poly) { var s = resample(smooth(poly), 2 / px); if (s.length > 3) compRuns.push(bean(s)); });
         } else {
