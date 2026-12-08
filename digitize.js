@@ -406,6 +406,21 @@
     var min = Math.max(2, Math.round(0.3 / (px * px)));
     components(dark, W, H, 1).forEach(function (c) { if (c.length >= min) c.forEach(function (q) { lab[q] = black; }); });
   }
+  // little see-through spots inside a colour (light speckles in the picture) would sew as holes:
+  // fill them with the colour around them. Not inside dark colours, where they are usually eye highlights.
+  function fillPinholes(lab, W, H, maxPx) {
+    components(lab, W, H, -1).forEach(function (c) {
+      if (c.length > maxPx) return;
+      var cnt = {}, edge = false;
+      c.forEach(function (q) { var x = q % W, y = (q / W) | 0; if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edge = true;
+        [x > 0 ? q - 1 : -1, x < W - 1 ? q + 1 : -1, q - W, q + W].forEach(function (r) { if (r >= 0 && r < W * H && lab[r] >= 0) cnt[lab[r]] = (cnt[lab[r]] || 0) + 1; }); });
+      if (edge) return;
+      var best = -1, n = 0; Object.keys(cnt).forEach(function (k) { if (cnt[k] > n) { n = cnt[k]; best = +k; } });
+      if (best < 0) return;
+      var t = Core.PEC[best]; if (Core.lab(t[0], t[1], t[2])[0] < 30) return;
+      c.forEach(function (q) { lab[q] = best; });
+    });
+  }
   function fromLabels(src, W, H) {
     var lab = Int16Array.from(src), area = {};
     for (var p = 0; p < W * H; p++) if (lab[p] >= 0) area[lab[p]] = (area[lab[p]] || 0) + 1;
@@ -490,6 +505,7 @@
       labels = keep;
     }
     lab = removeSpecks(lab, W, H, labels.concat([BG]), minPx);
+    fillPinholes(lab, W, H, Math.max(minPx, Math.round(2 / (opts.px * opts.px))));
     if (opts.keepLines) keepDark(lab, orig, W, H, opts.px);
     // order: biggest areas first, small details on top
     var area = {}; for (p = 0; p < N; p++) if (lab[p] !== BG) area[lab[p]] = (area[lab[p]] || 0) + 1;

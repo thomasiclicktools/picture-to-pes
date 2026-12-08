@@ -34,7 +34,11 @@ main{padding:20px max(4vw,16px) 40px;max-width:1240px;margin:0 auto}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
 .stage{background:var(--teal);border-radius:22px;padding:14px;position:relative}
 .fig{position:relative;aspect-ratio:1/1;max-height:78vh;margin:auto}
-.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+.zoom{position:absolute;right:6px;bottom:6px;display:flex;gap:6px;z-index:2}
+.zoom button{font:inherit;font-weight:800;font-size:22px;min-width:44px;height:44px;padding:0 10px;border-radius:999px;border:0;background:rgba(255,255,255,.92);color:var(--teal);box-shadow:0 2px 6px rgba(0,0,0,.25);cursor:pointer}
+.zoom button:disabled{opacity:.45}
+.zoom button:last-child{font-size:16px}
 .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#fff;padding:20px}
 .empty b{display:block;font-size:24px}
 .view{display:flex;gap:6px;margin-top:10px;justify-content:center}
@@ -130,7 +134,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.2</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.3</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
@@ -799,18 +803,18 @@ $('edone').onclick = () => {
   $('edit').close(); setPicture(S.bg ? autoCrop(c) : c);
 };
 new ResizeObserver(() => edDraw()).observe($('ecv'));
-window.__pes = () => ({ ED, result, frame1, shapes1, simp: simp1, CB }); // for automated tests
+window.__pes = () => ({ ED, result, frame1, shapes1, simp: simp1, CB, ZOOM }); // for automated tests
 // ---------- tap a part of the stitches to change just that part ----------
 let frame1 = null;
 const STYLE_NAMES = [['auto', 'Automatic'], ['fill', 'Fill'], ['satin', 'Satin'], ['line', 'Outline only'], ['skip', "Don't sew this part"]];
 $('cv1').addEventListener('click', e => {
   if (view === 'simp' && simp1 && frame1) {
-    const cv = $('cv1'), k = cv.width / cv.clientWidth, sx = e.offsetX * k, sy = e.offsetY * k;
+    const cv = $('cv1'), k = cv.width / cv.clientWidth, [sx, sy] = unzoom(cv, e.offsetX * k, e.offsetY * k);
     const fx = ((sx - frame1.ox) / frame1.s / 10 / simp1.px + simp1.W / 2) / simp1.W, fy = ((sy - frame1.oy) / frame1.s / 10 / simp1.px + simp1.H / 2) / simp1.H;
     openPatch(fx, fy); return;
   }
   if (view !== 'stitch' || !result || !result.labels || !frame1) return;
-  const cv = $('cv1'), k = cv.width / cv.clientWidth, sx = e.offsetX * k, sy = e.offsetY * k;
+  const cv = $('cv1'), k = cv.width / cv.clientWidth, [sx, sy] = unzoom(cv, e.offsetX * k, e.offsetY * k);
   const W = result.W, H = result.H, lab = result.labels, px = result.px;
   let x = Math.floor((sx - frame1.ox) / frame1.s / 10 / px + W / 2), y = Math.floor((sy - frame1.oy) / frame1.s / 10 / px + H / 2);
   // find the nearest sewn pixel within about 1.5 mm of the tap
@@ -844,7 +848,44 @@ $('cv1').addEventListener('click', e => {
 $('shapeClose').onclick = () => $('shape').close();
 
 // ---------- drawing ----------
-function sizeCanvas(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); return cv.getContext('2d'); }
+function sizeCanvas(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); const g = cv.getContext('2d'); applyZoom(g, cv); return g; }
+// ---------- zoom: pinch, + and − buttons, drag to move round when zoomed in ----------
+const ZOOM = {};
+const zoomOf = cv => ZOOM[cv.id] || (ZOOM[cv.id] = { k: 1, x: 0, y: 0 });
+function applyZoom(g, cv) { const z = zoomOf(cv); if (z.k === 1) return; g.translate(cv.width / 2 + z.x, cv.height / 2 + z.y); g.scale(z.k, z.k); g.translate(-cv.width / 2, -cv.height / 2); }
+function unzoom(cv, sx, sy) { const z = zoomOf(cv); return [(sx - cv.width / 2 - z.x) / z.k + cv.width / 2, (sy - cv.height / 2 - z.y) / z.k + cv.height / 2]; }
+function attachZoom(cv, redraw) {
+  const z = zoomOf(cv), dpr = () => cv.width / (cv.clientWidth || 1);
+  const clamp = () => { const mx = (z.k - 1) * cv.width / 2, my = (z.k - 1) * cv.height / 2; z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y)); };
+  const setK = (k, cx, cy) => { // cx, cy: the point to keep still, in canvas pixels
+    k = Math.max(1, Math.min(10, k)); if (cx === undefined) { cx = cv.width / 2; cy = cv.height / 2; }
+    const [wx, wy] = unzoom(cv, cx, cy); z.k = k;
+    z.x = cx - cv.width / 2 - k * (wx - cv.width / 2); z.y = cy - cv.height / 2 - k * (wy - cv.height / 2);
+    if (k === 1) { z.x = 0; z.y = 0; } clamp(); cv.style.touchAction = k > 1 ? 'none' : 'manipulation'; out.disabled = k === 1; fit.disabled = k === 1; redraw();
+  };
+  const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * dpr(), (e.clientY - r.top) * dpr()]; };
+  const box = document.createElement('div'); box.className = 'zoom';
+  const mk = (t, lab, f) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-label', lab); b.onclick = e => { e.stopPropagation(); f(); }; box.appendChild(b); return b; };
+  const out = mk('−', 'Zoom out', () => setK(z.k / 1.6)), inn = mk('+', 'Zoom in', () => setK(z.k * 1.6)), fit = mk('Fit', 'Show the whole hoop', () => setK(1));
+  out.disabled = fit.disabled = true; cv.parentElement.appendChild(box);
+  // iPad pinch (Safari gesture events)
+  let k0 = 1, gp = null;
+  cv.addEventListener('gesturestart', e => { e.preventDefault(); k0 = z.k; gp = at(e); });
+  cv.addEventListener('gesturechange', e => { e.preventDefault(); setK(k0 * e.scale, gp[0], gp[1]); });
+  cv.addEventListener('gestureend', e => e.preventDefault());
+  // other browsers: two-finger pinch with pointers, trackpad pinch (ctrl + wheel)
+  const pts = new Map(); let pinch = null, drag = null, moved = false;
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, at(e)); moved = false;
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: z.k, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; drag = null; }
+    else if (z.k > 1) drag = { p: at(e), x: z.x, y: z.y }; });
+  cv.addEventListener('pointermove', e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, at(e));
+    if (pinch && pts.size === 2 && !('ongesturechange' in window)) { const [a, b] = [...pts.values()]; moved = true; setK(pinch.k * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d, pinch.c[0], pinch.c[1]); }
+    else if (drag) { const p = at(e), dx = p[0] - drag.p[0], dy = p[1] - drag.p[1]; if (Math.hypot(dx, dy) > 8 * dpr()) moved = true; if (moved) { z.x = drag.x + dx; z.y = drag.y + dy; clamp(); redraw(); } } });
+  const end = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('click', e => { if (moved) { e.stopImmediatePropagation(); moved = false; } }, true); // a drag is not a tap
+  cv.addEventListener('wheel', e => { if (!e.ctrlKey && z.k === 1) return; e.preventDefault(); const p = at(e); setK(z.k * Math.exp(-e.deltaY / 300), p[0], p[1]); }, { passive: false });
+}
 function hoopFrame(g, cv, hw, hh) {
   const pad = 26 * (window.devicePixelRatio || 1), s = Math.min((cv.width - pad * 2) / hw, (cv.height - pad * 2) / hh);
   const ox = cv.width / 2, oy = cv.height / 2, w = hw * s, hgt = hh * s, r = Math.min(w, hgt) * 0.12;
@@ -881,6 +922,7 @@ function draw2() {
   const f = hoopFrame(g, cv, hw, hh); if (blocks2) drawStitches(g, f, blocks2); g.restore();
 }
 $('view1').querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.v; $('view1').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $('taphint1').hidden = view === 'pic' || !blocks1; $('taphint1').textContent = view === 'simp' ? 'Tap a patch to merge it, change its colour or leave it out.' : 'Tap any part of the stitches to choose how just that part is sewn.'; $('cv1').classList.toggle('tappable', view !== 'pic'); draw1(); });
+attachZoom($('cv1'), () => draw1()); attachZoom($('cv2'), () => draw2()); attachZoom($('cv3'), () => draw3());
 const ro = new ResizeObserver(() => { draw1(); draw2(); draw3(); }); ro.observe($('fig1')); ro.observe($('cv2')); ro.observe($('fig3'));
 
 function ext(blocks) { const all = []; blocks.forEach(b => b.runs.forEach(r => r.forEach(p => all.push(p)))); return EmbCore.bounds(all); }
