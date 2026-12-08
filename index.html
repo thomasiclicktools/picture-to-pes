@@ -140,7 +140,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.6</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.7</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
@@ -167,7 +167,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div>
     <div class="card">
       <h2><span class="step">1</span>Choose a picture</h2>
-      <input type="file" id="file1" accept="image/*" hidden>
+      <input type="file" id="file1" accept="image/*,.svg" hidden>
       <button class="big" id="pick1">Choose a picture</button>
       <button class="big alt" id="paste1" style="margin-top:10px">Paste a picture</button>
       <button class="big alt" id="edit1" style="margin-top:10px" hidden>Edit picture (crop, turn, rub out)</button>
@@ -262,7 +262,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div>
     <div class="card">
       <h2><span class="step">1</span>Choose a picture</h2>
-      <input type="file" id="file3" accept="image/*" hidden>
+      <input type="file" id="file3" accept="image/*,.svg" hidden>
       <button class="big" id="pick3">Choose a picture</button>
       <button class="big alt" id="paste3" style="margin-top:10px">Paste a picture</button>
       <button class="big alt" id="proj3" style="margin-top:10px">My cut projects (save and open)</button>
@@ -522,7 +522,20 @@ function changed() { labels(); keep(); if (!img) return; clearTimeout(timer); $(
 $('pick1').onclick = () => $('file1').click();
 $('file1').onchange = e => { const f = e.target.files[0]; if (!f) return; e.target.value = ''; loadPicture(f, f.name); };
 let orig = null; // the picture as loaded, before any editing
-function loadPicture(blob, name) {
+// An SVG often has no size of its own (only a viewBox), so the browser would draw it tiny: give it a large pixel size first
+async function svgSized(blob, name) {
+  if (!/svg/i.test(blob.type || '') && !/\.svg$/i.test(name || '')) return blob;
+  try {
+    const doc = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml'), r = doc.documentElement;
+    if (r.nodeName.toLowerCase() !== 'svg') return blob;
+    let vb = (r.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number), w = parseFloat(r.getAttribute('width')), h = parseFloat(r.getAttribute('height'));
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) { w = vb[2]; h = vb[3]; } else if (w > 0 && h > 0) r.setAttribute('viewBox', '0 0 ' + w + ' ' + h); else return blob;
+    const k = 1600 / Math.max(w, h); r.setAttribute('width', Math.round(w * k)); r.setAttribute('height', Math.round(h * k));
+    return new Blob([new XMLSerializer().serializeToString(r)], { type: 'image/svg+xml' });
+  } catch (e) { return blob; }
+}
+async function loadPicture(blob, name) {
+  blob = await svgSized(blob, name);
   const url = URL.createObjectURL(blob), im = new Image();
   im.onload = () => {
     baseName1 = cleanName(name || 'Design'); $('name1').value = baseName1;
@@ -1146,7 +1159,8 @@ function labels3() {
 function changed3() { labels3(); keep3(); if (!img3) return; clearTimeout(t3); $('busy3').style.display = 'grid'; t3 = setTimeout(run3, 350); }
 $('pick3').onclick = () => $('file3').click();
 $('file3').onchange = e => { const f = e.target.files[0]; if (!f) return; e.target.value = ''; loadCut(f, f.name); };
-function loadCut(blob, name) {
+async function loadCut(blob, name) {
+  blob = await svgSized(blob, name);
   $('name3').value = String(name || '').replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 30) || 'Design';
   const im = new Image(); im.onload = () => { img3 = C.bg ? autoCrop(im) : im; $('empty3').hidden = true; C.width = Math.min(C.width, cmax()); changed3(); };
   im.onerror = () => toast('That picture could not be opened. Try a JPG or PNG.'); im.src = URL.createObjectURL(blob);
