@@ -56,7 +56,8 @@
       for (var y = 1; y < H - 1; y++) for (var x = 1; x < W - 1; x++) {
         var cnt = {}, p = y * W + x, best = lab[p], bc = 0;
         for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) { var v = lab[p + dy * W + dx]; cnt[v] = (cnt[v] || 0) + 1; if (cnt[v] > bc) { bc = cnt[v]; best = v; } }
-        if (bc >= 5) out[p] = best;
+        // thin lines must survive: only erase a thread pixel into background when it is nearly surrounded by it
+        if (bc >= 5 && (best !== -1 || lab[p] === -1 || bc >= 7)) out[p] = best;
       }
       lab = out;
     }
@@ -72,6 +73,10 @@
             var core = 0;
             px.forEach(function (p) { var x = p % W; if (x > 0 && x < W - 1 && p >= W && p < W * (H - 1) && lab[p - 1] === v && lab[p + 1] === v && lab[p - W] === v && lab[p + W] === v) core++; });
             if (core >= px.length * 0.3 || v === -1) return;
+            // a thin line drawn on the background is real; a thin halo between two colours is not
+            var bgT = 0, colT = 0;
+            px.forEach(function (p) { var x = p % W; [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W].forEach(function (q) { if (q < 0 || q >= W * H) return; var u = lab[q]; if (u === v) return; if (u === -1) bgT++; else colT++; }); });
+            if (colT < (bgT + colT) * 0.25) return;
           }
           var cnt = {}, best = null, bc = -1;
           px.forEach(function (p) {
@@ -81,7 +86,10 @@
               var u = lab[q[1] * W + q[0]]; if (u === v) return; cnt[u] = (cnt[u] || 0) + 1;
             });
           });
-          for (var key in cnt) if (cnt[key] > bc) { bc = cnt[key]; best = +key; }
+          // prefer joining a neighbouring thread colour over vanishing into the background,
+          // so lines made of two shades (antialiasing) stay lines
+          var tot = 0, nonBg = 0; for (var key in cnt) { tot += cnt[key]; if (+key !== -1) nonBg += cnt[key]; }
+          for (key in cnt) if ((nonBg >= tot * 0.15 ? +key !== -1 : true) && cnt[key] > bc) { bc = cnt[key]; best = +key; }
           if (best !== null) px.forEach(function (p) { lab[p] = best; });
         });
       });
@@ -93,7 +101,8 @@
   // mask(x,y) in pixel units; returns runs of points in pixel units.
   function fillRegion(mask, bb, o) {
     var ang = o.angle * Math.PI / 180, d = [Math.cos(ang), Math.sin(ang)], nrm = [-d[1], d[0]];
-    var corners = [[bb[0], bb[1]], [bb[2], bb[1]], [bb[0], bb[3]], [bb[2], bb[3]]];
+    // the mask may reach 1 px past the box (overlap into earlier colours), so look a little wider
+    var corners = [[bb[0] - 2, bb[1] - 2], [bb[2] + 2, bb[1] - 2], [bb[0] - 2, bb[3] + 2], [bb[2] + 2, bb[3] + 2]];
     var tmin = Infinity, tmax = -Infinity, vmin = Infinity, vmax = -Infinity;
     corners.forEach(function (c) { var t = c[0] * d[0] + c[1] * d[1], v = c[0] * nrm[0] + c[1] * nrm[1]; tmin = Math.min(tmin, t); tmax = Math.max(tmax, t); vmin = Math.min(vmin, v); vmax = Math.max(vmax, v); });
     var sp = o.spacing, h = 0.25, rows = [];
@@ -104,6 +113,7 @@
         if (m && !inside) { inside = true; t0 = t; }
         else if (!m && inside) { inside = false; if (t - h - t0 >= o.minLen) ivs.push({ a: t0, b: t - h, row: ri, v: v, used: false }); }
       }
+      if (inside && t - h - t0 >= o.minLen) ivs.push({ a: t0, b: t - h, row: ri, v: v, used: false });
       rows.push(ivs);
     }
     function pt(t, v) { return [d[0] * t + nrm[0] * v, d[1] * t + nrm[1] * v]; }
@@ -124,11 +134,17 @@
       rows.forEach(function (r) { r.forEach(function (iv) {
         if (iv.used) return;
         var pa = pt(iv.a, iv.v), pb = pt(iv.b, iv.v);
-        var da = pos ? Math.hypot(pa[0] - pos[0], pa[1] - pos[1]) : iv.row * 1e6 + iv.a, db = pos ? Math.hypot(pb[0] - pos[0], pb[1] - pos[1]) : Infinity;
+        var ref = pos || o.start, da = ref ? Math.hypot(pa[0] - ref[0], pa[1] - ref[1]) : iv.row * 1e6 + iv.a, db = ref ? Math.hypot(pb[0] - ref[0], pb[1] - ref[1]) : Infinity;
         if (da < bd) { bd = da; best = iv; bA = true; } if (db < bd) { bd = db; best = iv; bA = false; }
       }); });
       var start = pt(bA ? best.a : best.b, best.v);
-      if (cur && pos && o.travel(pos, start)) { /* sew straight there, stay in the same run */ }
+      var via = null;
+      if (cur && pos && o.travel(pos, start)) {
+        // sew there in short stitches so nothing long lies loose on top
+        var tn = Math.ceil(Math.hypot(start[0] - pos[0], start[1] - pos[1]) / (2.5 / o.px));
+        for (var ti = 1; ti < tn; ti++) cur.push([pos[0] + (start[0] - pos[0]) * ti / tn, pos[1] + (start[1] - pos[1]) * ti / tn]);
+      }
+      else if (cur && pos && o.route && (via = o.route(pos, start, 8))) { via.forEach(function (q) { cur.push(q); }); }
       else { cur = []; runs.push(cur); }
       var iv = best, fromA = bA;
       while (iv) {
@@ -144,7 +160,11 @@
         if (next) {
           var q = pt(nA ? next.a : next.b, next.v);
           var cd = Math.hypot(q[0] - pos[0], q[1] - pos[1]);
-          if (cd > 2 / o.px && !o.travel(pos, q)) next = null;
+          if (!o.travel(pos, q)) {
+            // can't go straight: walk round inside the shape if that is short, otherwise stop here
+            var way = o.route ? o.route(pos, q, Math.max(3, cd * o.px * 3)) : null;
+            if (way) way.forEach(function (r) { cur.push(r); }); else next = null;
+          }
         }
         iv = next; fromA = nA;
       }
@@ -189,6 +209,137 @@
     var last = poly[poly.length - 1], lo = out[out.length - 1];
     if (Math.hypot(last[0] - lo[0], last[1] - lo[1]) > step * 0.3) out.push(last); else out[out.length - 1] = last;
     return out;
+  }
+
+  // ----- shape analysis: distance to the edge, and the centre line -----
+  function cropMask(set, bb, W) { // 1 px empty margin all round
+    var ox = bb[0] - 1, oy = bb[1] - 1, w = bb[2] - bb[0] + 2, h = bb[3] - bb[1] + 2, m = new Uint8Array(w * h);
+    for (var y = bb[1]; y < bb[3]; y++) for (var x = bb[0]; x < bb[2]; x++) m[(y - oy) * w + x - ox] = set[y * W + x];
+    return { m: m, w: w, h: h, ox: ox, oy: oy };
+  }
+  function distT(c) { // chamfer distance to the nearest outside pixel (1 next to the edge)
+    var w = c.w, h = c.h, d = new Float32Array(w * h), R = Math.SQRT2, x, y, p;
+    for (p = 0; p < w * h; p++) d[p] = c.m[p] ? 1e6 : 0;
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) { p = y * w + x; if (d[p]) d[p] = Math.min(d[p], d[p - 1] + 1, d[p - w] + 1, d[p - w - 1] + R, d[p - w + 1] + R); }
+    for (y = h - 2; y > 0; y--) for (x = w - 2; x > 0; x--) { p = y * w + x; if (d[p]) d[p] = Math.min(d[p], d[p + 1] + 1, d[p + w] + 1, d[p + w + 1] + R, d[p + w - 1] + R); }
+    return d;
+  }
+  function thin(c) { // Zhang-Suen thinning, then remove staircase corners
+    var w = c.w, h = c.h, s = c.m.slice(), changed = true, x, y, p;
+    function nbs(p) { return [s[p - w], s[p - w + 1], s[p + 1], s[p + w + 1], s[p + w], s[p + w - 1], s[p - 1], s[p - w - 1]]; }
+    while (changed) {
+      changed = false;
+      for (var step = 0; step < 2; step++) {
+        var del = [];
+        for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
+          p = y * w + x; if (!s[p]) continue;
+          var n = nbs(p), B = 0, A = 0;
+          for (var k = 0; k < 8; k++) { B += n[k]; if (!n[k] && n[(k + 1) % 8]) A++; }
+          if (B < 2 || B > 6 || A !== 1) continue;
+          if (step === 0 ? (n[0] && n[2] && n[4]) || (n[2] && n[4] && n[6]) : (n[0] && n[2] && n[6]) || (n[0] && n[4] && n[6])) continue;
+          del.push(p);
+        }
+        del.forEach(function (q) { s[q] = 0; }); if (del.length) changed = true;
+      }
+    }
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
+      p = y * w + x; if (!s[p]) continue;
+      var N = s[p - w], E = s[p + 1], S = s[p + w], Wd = s[p - 1];
+      if ((N && E && !s[p + w - 1]) || (E && S && !s[p - w - 1]) || (S && Wd && !s[p - w + 1]) || (Wd && N && !s[p + w + 1])) {
+        if ((N && E && S) || (E && S && Wd) || (S && Wd && N) || (Wd && N && E)) continue; // keep junctions
+        s[p] = 0;
+      }
+    }
+    return s;
+  }
+  // centre line as a graph: clusters of junction/end pixels joined by pixel chains
+  function skelGraph(s, w, h) {
+    var N8 = [-w - 1, -w, -w + 1, 1, w + 1, w, w - 1, -1];
+    function nb(p) { var o = []; for (var k = 0; k < 8; k++) if (s[p + N8[k]]) o.push(p + N8[k]); return o; }
+    var isNode = new Uint8Array(w * h), cl = new Int32Array(w * h).fill(-1), nc = 0, pix = [], seen = new Uint8Array(w * h), edges = [];
+    for (var p = 0; p < w * h; p++) if (s[p]) { pix.push(p); if (nb(p).length !== 2) isNode[p] = 1; }
+    function cluster(p) { var st = [p]; cl[p] = nc; while (st.length) { var q = st.pop(); nb(q).forEach(function (r) { if (isNode[r] && cl[r] < 0) { cl[r] = nc; st.push(r); } }); } nc++; }
+    pix.forEach(function (p) { if (isNode[p] && cl[p] < 0) cluster(p); });
+    function walk(a, b) {
+      var path = [a, b], prev = a, cur = b, guard = 0;
+      while (!isNode[cur] && guard++ < 1e6) {
+        seen[cur] = 1;
+        var nx = nb(cur).filter(function (r) { return r !== prev; });
+        if (!nx.length) break;
+        prev = cur; cur = nx[0]; path.push(cur);
+      }
+      return path;
+    }
+    function fromNodes() {
+      pix.forEach(function (p) { if (!isNode[p]) return; nb(p).forEach(function (q) {
+        if (isNode[q] || seen[q]) return;
+        var path = walk(p, q), e = path[path.length - 1];
+        if (!isNode[e]) return;
+        if (cl[e] === cl[p] && path.length <= 4) return; // tiny loop inside a junction
+        edges.push({ px: path, a: cl[p], b: cl[e] });
+      }); });
+    }
+    fromNodes();
+    // closed loops with no junctions
+    pix.forEach(function (p) { if (!isNode[p] && !seen[p]) { isNode[p] = 1; cluster(p); var q = nb(p)[0]; if (q !== undefined) { var path = walk(p, q); edges.push({ px: path, a: cl[p], b: cl[p] }); } } });
+    // lone dots
+    if (!edges.length && pix.length) edges.push({ px: [pix[0]], a: cl[pix[0]] < 0 ? 0 : cl[pix[0]], b: cl[pix[0]] < 0 ? 0 : cl[pix[0]] });
+    return { edges: edges, nc: Math.max(nc, 1), cl: cl };
+  }
+  function median(a) { if (!a.length) return 0; var b = a.slice().sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
+  function quant(a, q) { if (!a.length) return 0; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.min(b.length - 1, Math.floor(b.length * q))]; }
+  function smoothOpen(P, k, passes) { // moving average, ends kept
+    for (var ps = 0; ps < passes; ps++) {
+      var out = [P[0]];
+      for (var i = 1; i < P.length - 1; i++) {
+        var r = Math.min(k, i, P.length - 1 - i), sx = 0, sy = 0;
+        for (var j = -r; j <= r; j++) { sx += P[i + j][0]; sy += P[i + j][1]; }
+        out.push([sx / (2 * r + 1), sy / (2 * r + 1)]);
+      }
+      if (P.length > 1) out.push(P[P.length - 1]);
+      P = out;
+    }
+    return P;
+  }
+  function pathLen(P) { var s = 0; for (var i = 1; i < P.length; i++) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return s; }
+  function resampleOpen(P, step) {
+    if (P.length < 2) return P.slice();
+    var L = pathLen(P), n = Math.max(1, Math.round(L / step)), st = L / n, out = [P[0]], acc = 0, i = 1, seg = 0, want = st;
+    for (i = 1; i < P.length && out.length < n; i++) {
+      var a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      while (acc + l >= want && out.length < n) { var t = (want - acc) / l; out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); want += st; }
+      acc += l;
+    }
+    out.push(P[P.length - 1]);
+    return out;
+  }
+  // satin: zigzag across the shape along a centre path P (pixel units)
+  function satinAlong(P, mask, o) {
+    var n = P.length, lw = [], rw = [], nr = [];
+    function ray(c, d) { var t = 0; while (t < o.maxHalf && mask(c[0] + d[0] * (t + 0.2), c[1] + d[1] * (t + 0.2))) t += 0.2; return t; }
+    for (var i = 0; i < n; i++) {
+      var a = P[Math.max(0, i - 2)], b = P[Math.min(n - 1, i + 2)], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1;
+      var nm = [-ty / l, tx / l]; nr.push(nm);
+      lw.push(ray(P[i], nm)); rw.push(ray(P[i], [-nm[0], -nm[1]]));
+    }
+    function med5(v) { return v.map(function (_, i) { return median(v.slice(Math.max(0, i - 2), i + 3)); }); }
+    lw = med5(lw); rw = med5(rw);
+    var cap = Math.min(o.maxHalf, (median(lw.concat(rw)) * 1.5) + o.pc);
+    var out = [];
+    for (i = 0; i < n; i++) {
+      var L = Math.min(cap, Math.max(o.minHalf, lw[i] + o.pc)), R = Math.min(cap, Math.max(o.minHalf, rw[i] + o.pc)), c = P[i], m = nr[i];
+      out.push([c[0] + m[0] * L, c[1] + m[1] * L], [c[0] - m[0] * R, c[1] - m[1] * R]);
+    }
+    return out;
+  }
+  // principal direction of a shape, in degrees
+  function pcaAngle(comp, W) {
+    var n = comp.length, mx = 0, my = 0, sxx = 0, syy = 0, sxy = 0;
+    comp.forEach(function (q) { mx += q % W; my += (q / W) | 0; }); mx /= n; my /= n;
+    comp.forEach(function (q) { var dx = q % W - mx, dy = ((q / W) | 0) - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; });
+    var tr = sxx + syy, det = sxx * syy - sxy * sxy, disc = Math.sqrt(Math.max(0, tr * tr / 4 - det)), l1 = tr / 2 + disc, l2 = tr / 2 - disc;
+    if (l1 < 1.4 * Math.max(l2, 1e-9)) return 45; // roundish: plain diagonal
+    return Math.atan2(2 * sxy, sxx - syy) * 90 / Math.PI;
   }
 
   // lock stitches so the thread does not pull out
@@ -256,45 +407,194 @@
     labels = Object.keys(area).map(Number).sort(function (a, b) { return area[b] - area[a]; });
     if (opts.segmentOnly) return { labels: lab, W: W, H: H, order: labels, area: area };
 
-    var px = opts.px, spacing = opts.spacingMM / px, stitch = opts.stitchMM / px;
+    var px = opts.px, spacing = opts.spacingMM / px, stitch = opts.stitchMM / px, styles = opts.styles || {};
     var order = {}; labels.forEach(function (l, i) { order[l] = i; });
     var blocks = [], last = null;
+    var inMask = function (m) { return function (x, y) { x = Math.floor(x); y = Math.floor(y); return x >= 0 && y >= 0 && x < W && y < H && m[y * W + x] === 1; }; };
+    // a straight stitch from a to b is only allowed if every bit of it lies on the shape
+    function travelIn(mask, maxMM) {
+      return function (a, b) {
+        var L2 = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L2 > maxMM / px) return false;
+        for (var s = 0; s <= L2; s += 0.25) {
+          var t = L2 ? s / L2 : 0, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+          if (!mask(x, y) && !mask(x + 0.35, y) && !mask(x - 0.35, y) && !mask(x, y + 0.35) && !mask(x, y - 0.35)) return false;
+        }
+        return true;
+      };
+    }
+    // find a short way from a to b that stays inside the shape (for travel stitches); null if none
+    function routeIn(mask) {
+      return function (a, b, maxMM) {
+        var lim = maxMM / px, x0 = Math.floor(Math.min(a[0], b[0]) - lim / 2), y0 = Math.floor(Math.min(a[1], b[1]) - lim / 2);
+        var w = Math.ceil(Math.abs(a[0] - b[0]) + lim) + 2, h = Math.ceil(Math.abs(a[1] - b[1]) + lim) + 2;
+        if (w * h > 250000) return null;
+        var ax = Math.floor(a[0]) - x0, ay = Math.floor(a[1]) - y0, bx = Math.floor(b[0]) - x0, by = Math.floor(b[1]) - y0;
+        var dist = new Float32Array(w * h).fill(-1), prev = new Int32Array(w * h).fill(-1), q = [ay * w + ax], qi = 0;
+        if (ax < 0 || ay < 0 || ax >= w || ay >= h || bx < 0 || by < 0 || bx >= w || by >= h) return null;
+        dist[q[0]] = 0; var goal = by * w + bx, found = false;
+        while (qi < q.length) {
+          var p = q[qi++], x = p % w, y = (p / w) | 0;
+          if (p === goal) { found = true; break; }
+          if (dist[p] > lim) continue;
+          for (var k = 0; k < 8; k++) {
+            var dx = [1, -1, 0, 0, 1, 1, -1, -1][k], dy = [0, 0, 1, -1, 1, -1, 1, -1][k], nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+            var r = ny * w + nx; if (dist[r] >= 0) continue;
+            if (!mask(nx + x0 + 0.5, ny + y0 + 0.5) && r !== goal) continue;
+            dist[r] = dist[p] + (k < 4 ? 1 : 1.414); prev[r] = p; q.push(r);
+          }
+        }
+        if (!found) return null;
+        var path = []; for (var c = goal; c >= 0; c = prev[c]) path.push([c % w + x0 + 0.5, ((c / w) | 0) + y0 + 0.5]);
+        path.reverse(); path[0] = a; path[path.length - 1] = b;
+        if (pathLen(path) > lim) return null;
+        // keep only the points needed, with stitches of 2 mm at most that stay inside
+        var tr = travelIn(mask, 2), out = [], i = 0;
+        while (i < path.length - 1) {
+          var j = path.length - 1; while (j > i + 1 && !tr(path[i], path[j])) j--;
+          out.push(path[j]); i = j;
+        }
+        return out;
+      };
+    }
+    function runLine(P, stepMM) { return resampleOpen(P, stepMM / px); }
+    function bean(P) { var o = [P[0]]; for (var i = 1; i < P.length; i++) o.push(P[i], P[i - 1], P[i]); return o; }
+
+    // sew a centre-line graph without jumps: go out along each branch, come back over it
+    function sewGraph(g, near, fwd, back) {
+      var adj = []; for (var c = 0; c < g.nc; c++) adj.push([]);
+      g.edges.forEach(function (e, i) { adj[e.a].push(i); if (e.b !== e.a) adj[e.b].push(i); });
+      var deg = adj.map(function (l) { return l.length; }), start = -1, bd = Infinity;
+      g.edges.forEach(function (e) {
+        [[e.a, e.pts[0]], [e.b, e.pts[e.pts.length - 1]]].forEach(function (k) {
+          var d = near ? Math.hypot(k[1][0] - near[0], k[1][1] - near[1]) : 0; if (deg[k[0]] === 1) d -= 1e5; // prefer an end
+          if (d < bd) { bd = d; start = k[0]; }
+        });
+      });
+      var used = new Uint8Array(g.edges.length), vis = new Uint8Array(g.nc), out = [];
+      function add(pts) { pts.forEach(function (q) { out.push(q); }); }
+      function visit(c, depth) {
+        vis[c] = 1;
+        adj[c].forEach(function (ei) {
+          if (used[ei]) return; used[ei] = 1;
+          var e = g.edges[ei], P = e.a === c ? e.pts : e.pts.slice().reverse(), other = e.a === c ? e.b : e.a;
+          add(fwd(P));
+          if (!vis[other] && depth < 400) visit(other, depth + 1);
+          add(back(P.slice().reverse()));
+        });
+      }
+      if (start >= 0) visit(start, 0);
+      return out;
+    }
+
+    // look at one shape: how wide is it along its centre line?
+    function analyse(comp, set, bb) {
+      var c = cropMask(set, bb, W), d = distT(c), maxd = 0;
+      for (var i = 0; i < d.length; i++) if (d[i] > maxd) maxd = d[i];
+      var info = { maxW: (2 * maxd - 1) * px };
+      if (info.maxW > 9) return info; // clearly a fill shape; skip the slow part
+      var s = thin(c), g = skelGraph(s, c.w, c.h), widths = [], skLen = 0;
+      for (i = 0; i < s.length; i++) if (s[i]) { widths.push(Math.max(1, 2 * d[i] - 1) * px); skLen++; }
+      // drop short spurs that hang off junctions (they come from bumps on the edge)
+      var deg = new Array(g.nc).fill(0); g.edges.forEach(function (e) { deg[e.a]++; deg[e.b]++; });
+      g.edges = g.edges.filter(function (e) {
+        var leafA = deg[e.a] === 1, leafB = deg[e.b] === 1;
+        if (leafA === leafB) return true;
+        var j = leafA ? e.px[e.px.length - 1] : e.px[0];
+        if (e.px.length < 1.3 * d[j] + 2) { deg[e.a]--; deg[e.b]--; return false; }
+        return true;
+      });
+      g.edges.forEach(function (e) {
+        var P = e.px.map(function (p) { return [p % c.w + c.ox + 0.5, ((p / c.w) | 0) + c.oy + 0.5]; });
+        e.dEnd = [d[e.px[0]], d[e.px[e.px.length - 1]]];
+        e.leaf = [deg[e.a] === 1, deg[e.b] === 1];
+        e.raw = P;
+      });
+      info.g = g; info.medW = median(widths); info.p90 = quant(widths, 0.9); info.skLen = skLen * px;
+      return info;
+    }
+    // smooth each centre-line chain and stretch loose ends out to the tip of the shape
+    function prepEdges(g, mask) {
+      g.edges.forEach(function (e) {
+        var P = smoothOpen(e.raw, 2, 2);
+        function ext(P, atEnd, dEnd) {
+          if (P.length < 2) return P;
+          var a = atEnd ? P[P.length - 1] : P[0], b = atEnd ? P[Math.max(0, P.length - 4)] : P[Math.min(P.length - 1, 3)];
+          var dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy) || 1, t = 0, lim = dEnd * 1.6 + 1;
+          dx /= l; dy /= l;
+          while (t < lim && mask(a[0] + dx * (t + 0.25), a[1] + dy * (t + 0.25))) t += 0.25;
+          t = Math.max(0, t - 0.6);
+          if (t < 0.3) return P;
+          var q = [a[0] + dx * t, a[1] + dy * t];
+          return atEnd ? P.concat([q]) : [q].concat(P);
+        }
+        if (e.leaf[1]) P = ext(P, true, e.dEnd[1]);
+        if (e.leaf[0]) P = ext(P, false, e.dEnd[0]);
+        e.pts = P;
+      });
+    }
+
+    var kinds = {};
     labels.forEach(function (L) {
-      var runs = [];
+      var runs = [], style = styles[L] || 'auto', kindCount = {};
+      if (style === 'skip') { blocks.push({ pec: L, label: L, runs: [], area: area[L] * px * px, kind: 'skip' }); return; }
       var comps = components(lab, W, H, L);
-      // nearest component first
       while (comps.length) {
+        // nearest piece next, so the needle travels as little as possible
         var bi = 0;
-        if (last) { var bd = Infinity; comps.forEach(function (c, i) { var q = c[0], dd = Math.hypot(q % W - last[0], ((q / W) | 0) - last[1]); if (dd < bd) { bd = dd; bi = i; } }); }
-        var comp = comps.splice(bi, 1)[0], set = new Uint8Array(N);
-        var bb = [W, H, 0, 0];
+        if (last) { var bd = Infinity; comps.forEach(function (c, i) { for (var k = 0; k < c.length; k += 7) { var q = c[k], dd = Math.hypot(q % W - last[0], ((q / W) | 0) - last[1]); if (dd < bd) { bd = dd; bi = i; } } }); }
+        var comp = comps.splice(bi, 1)[0], set = new Uint8Array(N), bb = [W, H, 0, 0];
         comp.forEach(function (q) { set[q] = 1; var x = q % W, y = (q / W) | 0; if (x < bb[0]) bb[0] = x; if (y < bb[1]) bb[1] = y; if (x + 1 > bb[2]) bb[2] = x + 1; if (y + 1 > bb[3]) bb[3] = y + 1; });
         // grow 1px into colours sewn earlier, so neighbouring colours overlap and no gaps show
         var grown = set.slice();
         comp.forEach(function (q) { var x = q % W; [q - 1, q + 1, q - W, q + W].forEach(function (r) { if (r < 0 || r >= N || (r === q - 1 && x === 0) || (r === q + 1 && x === W - 1)) return; var l = lab[r]; if (l !== BG && l !== L && order[l] < order[L]) grown[r] = 1; }); });
-        var inMask = function (m) { return function (x, y) { x = Math.floor(x); y = Math.floor(y); return x >= 0 && y >= 0 && x < W && y < H && m[y * W + x] === 1; }; };
-        var mask = inMask(grown);
-        var travel = function (a, b) { var L2 = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L2 > 25 / px) return false; var miss = 0; for (var s = 0; s <= L2; s += 0.3) { var t = L2 ? s / L2 : 0, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; if (!mask(x, y) && !mask(x + 0.7, y) && !mask(x - 0.7, y) && !mask(x, y + 0.7) && !mask(x, y - 0.7)) return false; } return true; };
+        var mask = inMask(grown), travel = travelIn(mask, 12);
+        var info = analyse(comp, set, bb), kind = 'fill';
+        if (info.g) {
+          var thinLine = info.medW < 1.0, satinOK = info.p90 <= 7 && info.medW <= 5.5 && info.skLen >= 1.2 * info.medW;
+          if (style === 'auto') kind = thinLine ? 'line' : satinOK ? 'satin' : 'fill';
+          else if (style === 'satin') kind = thinLine ? 'line' : info.p90 <= 8 ? 'satin' : 'fill';
+          else if (style === 'line') kind = info.medW < 1.4 ? 'line' : 'edge';
+          else kind = 'fill';
+        } else if (style === 'line') kind = 'edge';
+        kindCount[kind] = (kindCount[kind] || 0) + 1;
         var compRuns = [];
-        if (opts.underlay && comp.length * px * px > 20) {
-          // sparse underlay at right angles, kept 0.7 mm inside the edge
-          var r = Math.max(1, Math.round(0.7 / px)), er = new Uint8Array(N);
-          comp.forEach(function (q) { var x = q % W, y = (q / W) | 0, ok = true; for (var dy = -r; dy <= r && ok; dy++) for (var dx = -r; dx <= r && ok; dx++) { var xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H || !set[yy * W + xx]) ok = false; } if (ok) er[q] = 1; });
-          var um = inMask(er);
-          compRuns = compRuns.concat(fillRegion(um, bb, { angle: opts.angle + 90, spacing: 2 / px, stitch: 3 / px, minLen: 1 / px, px: px, travel: function (a, b) { return travel(a, b); } }));
+        if (kind === 'line' || kind === 'satin') {
+          prepEdges(info.g, mask);
+          var run;
+          if (kind === 'line') {
+            run = sewGraph(info.g, last, function (P) { return runLine(P, 1.8); }, function (P) { return runLine(P, 1.8); });
+          } else {
+            var wide = info.medW < 1.6 ? 0.5 : 0.45;
+            var so = { maxHalf: 3.4 / px, pc: 0.15 / px, minHalf: 0.4 / px };
+            run = sewGraph(info.g, last,
+              function (P) { return runLine(P, 2); },                                   // centre-run underlay going out
+              function (P) { return satinAlong(resampleOpen(P, wide / px), mask, so); }); // satin coming back
+          }
+          if (run.length > 1) compRuns.push(run);
+        } else if (kind === 'edge') {
+          contours(function (x, y) { return x >= 0 && y >= 0 && x < W && y < H && set[y * W + x] === 1; }, W, H).forEach(function (poly) { var s = resample(smooth(poly), 2 / px); if (s.length > 3) compRuns.push(bean(s)); });
+        } else {
+          var ang = opts.angle === 'auto' || opts.angle === undefined ? pcaAngle(comp, W) : +opts.angle;
+          if (opts.underlay && comp.length * px * px > 20) {
+            // sparse underlay at right angles, kept 0.7 mm inside the edge
+            var r = Math.max(1, Math.round(0.7 / px)), er = new Uint8Array(N);
+            comp.forEach(function (q) { var x = q % W, y = (q / W) | 0, ok = true; for (var dy = -r; dy <= r && ok; dy++) for (var dx = -r; dx <= r && ok; dx++) { var xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H || !set[yy * W + xx]) ok = false; } if (ok) er[q] = 1; });
+            var um = inMask(er);
+            compRuns = compRuns.concat(fillRegion(um, bb, { angle: ang + 90, spacing: 2 / px, stitch: 3 / px, minLen: 1 / px, px: px, start: last, travel: travelIn(um, 12), route: routeIn(um) }));
+          }
+          compRuns = compRuns.concat(fillRegion(mask, bb, { angle: ang, spacing: spacing, stitch: stitch, minLen: 0.6 / px, px: px, route: routeIn(mask), start: compRuns.length ? compRuns[compRuns.length - 1][compRuns[compRuns.length - 1].length - 1] : last, travel: travel }));
         }
-        var shortTravel = travel;
-        var ulCount = compRuns.length;
-        compRuns = compRuns.concat(fillRegion(mask, bb, { angle: opts.angle, spacing: spacing, stitch: stitch, minLen: 0.6 / px, px: px, travel: shortTravel }));
         // join runs that can be reached by sewing inside the shape
-        compRuns.forEach(function (run, ri) {
+        compRuns.forEach(function (run) {
           var prev = runs[runs.length - 1];
-          if (prev && prev.comp === comp && (ri <= ulCount ? travel : shortTravel)(prev[prev.length - 1], run[0])) { var a = prev[prev.length - 1], b = run[0], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (2.5 / px)); for (var i = 1; i < n; i++) prev.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); Array.prototype.push.apply(prev, run); }
+          if (prev && prev.comp === comp && travel(prev[prev.length - 1], run[0])) { var a = prev[prev.length - 1], b = run[0], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (2.5 / px)); for (var i = 1; i < n; i++) prev.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); Array.prototype.push.apply(prev, run); }
           else { run.comp = comp; runs.push(run); }
         });
         if (runs.length) last = runs[runs.length - 1][runs[runs.length - 1].length - 1];
       }
-      blocks.push({ pec: L, runs: runs, area: area[L] * px * px });
+      var ks = Object.keys(kindCount).sort(function (a, b) { return kindCount[b] - kindCount[a]; });
+      blocks.push({ pec: L, label: L, runs: runs, area: area[L] * px * px, kind: ks.join('+') });
     });
     // optional outline in one thread, sewn last
     if (opts.outline) {
@@ -311,10 +611,18 @@
     // to 0.1 mm, centred
     var cx = W / 2, cy = H / 2;
     blocks.forEach(function (b) {
-      b.runs = b.runs.map(function (run) { return tie(run.map(function (q) { return [Math.round((q[0] - cx) * px * 10), Math.round((q[1] - cy) * px * 10)]; })); });
+      b.runs = b.runs.map(function (run) {
+        var pts = [];
+        run.forEach(function (q) {
+          var r = [Math.round((q[0] - cx) * px * 10), Math.round((q[1] - cy) * px * 10)], l = pts[pts.length - 1];
+          // stitches under 0.3 mm just pile thread in one hole and can snap the thread
+          if (!l || Math.hypot(r[0] - l[0], r[1] - l[1]) >= 3) pts.push(r);
+        });
+        return tie(pts);
+      }).filter(function (run) { return run.length > 1; });
       b.rgb = Core.PEC[b.pec].slice(0, 3);
     });
-    return { blocks: blocks.filter(function (b) { return b.runs.length; }), labels: lab, W: W, H: H };
+    return { blocks: blocks.filter(function (b) { return b.runs.length; }), skipped: blocks.filter(function (b) { return b.kind === 'skip'; }), labels: lab, W: W, H: H };
   }
 
   var api = { digitize: digitize, contours: contours, smooth: smooth };

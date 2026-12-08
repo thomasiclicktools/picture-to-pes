@@ -73,6 +73,8 @@ details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;alig
 .sw{width:44px;height:44px;border-radius:50%;border:3px solid var(--line);flex:none;cursor:pointer;padding:0}
 .threads .nm{flex:1;font-weight:700}
 .threads .nm small{display:block;font-weight:500;color:var(--soft);font-size:15px}
+.stype{font:inherit;font-size:16px;min-height:44px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0 8px;max-width:9.5em}
+.facts .warn{display:block;margin-top:8px;color:#ffd08a;font-weight:700}.facts .ok{display:block;margin-top:8px;color:#a8ead2;font-weight:700}
 .pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;max-height:60vh;overflow:auto}
 .pal button{font:inherit;font-size:13px;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:6px;cursor:pointer;display:grid;justify-items:center;gap:4px;min-height:84px}
 .pal button i{width:40px;height:40px;border-radius:50%;border:1px solid rgba(0,0,0,.2)}
@@ -99,7 +101,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 3</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 4</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
@@ -142,9 +144,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <div class="row"><span>Detail</span><div class="seg" id="detail"><button data-v="1">Simple</button><button data-v="2" aria-pressed="true">Normal</button><button data-v="3">Fine</button></div></div>
       <details>
         <summary>More options</summary>
-        <div class="row"><span>Stitch direction</span><div class="seg" id="angle"><button data-v="0">—</button><button data-v="45" aria-pressed="true">╲</button><button data-v="90">|</button><button data-v="135">╱</button></div></div>
+        <div class="row"><span>Stitch direction</span><div class="seg" id="angle"><button data-v="auto" aria-pressed="true">Auto</button><button data-v="0">—</button><button data-v="45">╲</button><button data-v="90">|</button><button data-v="135">╱</button></div></div>
         <div class="row"><span>Thickness</span><div class="seg" id="dens"><button data-v="0.5">Light</button><button data-v="0.42" aria-pressed="true">Normal</button><button data-v="0.36">Thick</button></div></div>
         <label class="row"><span>Underlay stitches</span><span class="switch"><input type="checkbox" id="ul" checked><i></i></span></label>
+        <p class="hint">Auto follows the shape of each part, like shop-bought designs.</p>
         <p class="hint">A light layer sewn first that holds the fabric flat. Leave it on.</p>
         <label class="row"><span>Black outline</span><span class="switch"><input type="checkbox" id="ol"><i></i></span></label>
         <p class="hint">Adds a black line around every shape, like a cartoon.</p>
@@ -367,7 +370,7 @@ const $ = id => document.getElementById(id);
 const PEC = EmbCore.PEC;
 const HOOPS = [[100,100,'100 × 100 mm (4 × 4 in)'],[130,180,'130 × 180 mm (5 × 7 in)'],[160,260,'160 × 260 mm (6 × 10 in)'],[200,200,'200 × 200 mm (8 × 8 in)'],[200,300,'200 × 300 mm (8 × 12 in)'],[240,360,'240 × 360 mm (9.5 × 14 in)']];
 const store = (() => { try { return JSON.parse(localStorage.getItem('pes-settings') || '{}'); } catch (e) { return {}; } })();
-const S = Object.assign({ hoop: 0, width: 90, colors: 4, bg: true, inner: false, detail: 2, angle: 45, dens: 0.42, ul: true, ol: false }, store);
+const S = Object.assign({ hoop: 0, width: 90, colors: 4, bg: true, inner: false, detail: 2, angle: 'auto', dens: 0.42, ul: true, ol: false }, store);
 const keep = () => { try { localStorage.setItem('pes-settings', JSON.stringify(S)); } catch (e) {} };
 let img = null, result = null, blocks1 = null, blocks2 = null, view = 'stitch', baseName1 = 'Design';
 
@@ -387,7 +390,8 @@ const toast = (t, ms = 5000) => { const e = $('toast'); e.textContent = t; e.sty
 // controls
 HOOPS.forEach((h, i) => { const o = document.createElement('option'); o.value = i; o.textContent = h[2]; $('hoop').appendChild(o); });
 $('hoop').value = S.hoop;
-const segInit = (id, key, num = true) => { const el = $(id); el.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(+b.dataset.v === +S[key])); b.onclick = () => { S[key] = num ? +b.dataset.v : b.dataset.v; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); changed(); }; }); };
+if (!S.v4) { S.angle = 'auto'; S.v4 = 1; } // Version 4: stitch direction follows each shape
+const segInit = (id, key, num = true) => { const el = $(id); el.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(String(b.dataset.v) === String(S[key]))); b.onclick = () => { S[key] = num && b.dataset.v !== 'auto' ? +b.dataset.v : b.dataset.v; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); changed(); }; }); };
 segInit('detail', 'detail'); segInit('angle', 'angle'); segInit('dens', 'dens');
 $('bg').checked = S.bg; $('inner').checked = S.inner;
 $('inner').onchange = e => { S.inner = e.target.checked; changed(); }; $('ul').checked = S.ul; $('ol').checked = S.ol;
@@ -414,12 +418,14 @@ $('file1').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   baseName1 = cleanName(f.name); $('name1').value = baseName1;
   const url = URL.createObjectURL(f), im = new Image();
-  im.onload = () => { img = im; $('empty1').hidden = true; $('view1').hidden = false; fitWidth(); changed(); };
+  im.onload = () => { img = im; styles1 = {}; swaps1 = {}; $('empty1').hidden = true; $('view1').hidden = false; fitWidth(); changed(); };
   im.onerror = () => toast('That picture could not be opened. Try a JPG or PNG.');
   im.src = url; e.target.value = '';
 };
 const cleanName = n => (n.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 8) || 'Design');
 
+// per-colour choices for the picture tab, keyed by the colour the picture gave
+let styles1 = {}, swaps1 = {};
 function run() {
   const h = HOOPS[S.hoop], wmm = S.width, hmm = wmm * img.height / img.width;
   const px = Math.max(0.3, Math.max(wmm, hmm) / 650);
@@ -428,8 +434,8 @@ function run() {
   const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, W, H);
   const data = g.getImageData(0, 0, W, H);
   try {
-    result = Digitize.digitize({ width: W, height: H, data: data.data }, { colors: S.colors, removeBg: S.bg, keepInner: S.inner, angle: S.angle, spacingMM: S.dens, stitchMM: 3.5, underlay: S.ul, outline: S.ol ? 20 : 0, detail: S.detail, px });
-    blocks1 = result.blocks; blocks1.maxStitch = 70; // 7 mm: long loose stitches catch and pull
+    result = Digitize.digitize({ width: W, height: H, data: data.data }, { colors: S.colors, removeBg: S.bg, keepInner: S.inner, angle: S.angle, spacingMM: S.dens, stitchMM: 3.5, underlay: S.ul, outline: S.ol ? 20 : 0, detail: S.detail, px, styles: styles1 });
+    blocks1 = result.blocks; blocks1.maxStitch = 70; blocks1.forEach(b => { if (b.label !== undefined && swaps1[b.label]) b.pec = swaps1[b.label]; }); // 7 mm: long loose stitches catch and pull
   } catch (err) { console.error(err); toast('Something went wrong with that picture.'); blocks1 = null; }
   $('busy1').style.display = 'none';
   draw1(); threads(blocks1, 'threads1', 'tcard1', draw1); facts(blocks1, 'facts1'); $('save1').disabled = !(blocks1 && blocks1.length);
@@ -448,7 +454,7 @@ function hoopFrame(g, cv, hw, hh) {
   return { s: s / 10, ox, oy }; // per 0.1 mm
 }
 function drawStitches(g, f, blocks) {
-  const lw = Math.max(1, 4 * f.s);
+  const lw = Math.max(1, 5 * f.s); // thread spreads to about 0.5 mm on fabric
   g.lineCap = 'round'; g.lineJoin = 'round';
   blocks.forEach(b => {
     const [r, gg, bb] = PEC[b.pec];
@@ -481,20 +487,47 @@ function facts(blocks, id) {
   const n = cmds.filter(c => c[2] === EmbCore.STITCH).length, e = EmbCore.bounds(cmds);
   const mins = Math.max(1, Math.round(n / 600 + (threads.length - 1) * 0.75));
   const span = t => `<span>${t}</span>`;
-  $(id).innerHTML = [span(n.toLocaleString() + ' stitches'), span(threads.length + (threads.length === 1 ? ' thread' : ' threads')), span(Math.round((e[2] - e[0]) / 10) + ' × ' + Math.round((e[3] - e[1]) / 10) + ' mm'), span('about ' + mins + ' min to sew')].join(' · ');
+  $(id).innerHTML = [span(n.toLocaleString() + ' stitches'), span(threads.length + (threads.length === 1 ? ' thread' : ' threads')), span(Math.round((e[2] - e[0]) / 10) + ' × ' + Math.round((e[3] - e[1]) / 10) + ' mm'), span('about ' + mins + ' min to sew')].join(' · ') + sewCheck(cmds);
+}
+// sew-check: look for things that make a machine jam, break thread or pucker
+function sewCheck(cmds) {
+  const cells = new Map(), warn = []; let tiny = 0, long = 0, prev = null;
+  cmds.forEach(c => {
+    if (c[2] !== EmbCore.STITCH) { prev = null; return; }
+    const k = Math.floor(c[0] / 10) + ',' + Math.floor(c[1] / 10); cells.set(k, (cells.get(k) || 0) + 1);
+    if (prev) { const l = Math.hypot(c[0] - prev[0], c[1] - prev[1]); if (l > 0 && l < 3) tiny++; if (l > 70) long++; }
+    prev = c;
+  });
+  let hot = 0; cells.forEach(v => { if (v > 20) hot++; });
+  if (hot > 3) warn.push('Some spots have a lot of stitches on top of each other, which can bunch up or break a needle. Try a smaller number of thread colours, or Light thickness.');
+  if (long) warn.push('A few stitches are very long and could catch. Try making the design smaller or choosing Fill for that colour.');
+  if (tiny > 50) warn.push('There are many very short stitches. They can break the thread. Try Simple detail.');
+  return warn.length ? '<span class="warn">⚠ ' + warn.join('<br>⚠ ') + '</span>' : '<span class="ok">✓ Sew-check passed</span>';
 }
 function threads(blocks, listId, cardId, redraw) {
   const ol = $(listId); ol.innerHTML = '';
-  $(cardId).hidden = !(blocks && blocks.length); if (!blocks) return;
-  blocks.forEach(b => {
+  $(cardId).hidden = !(blocks && (blocks.length || (blocks === blocks1 && result && result.skipped && result.skipped.length))); if (!blocks) return;
+  const extra = blocks === blocks1 && result && result.skipped ? result.skipped : [];
+  blocks.concat(extra).forEach(b => {
     const li = document.createElement('li'), sw = document.createElement('button'), nm = document.createElement('span');
     sw.className = 'sw'; sw.style.background = `rgb(${PEC[b.pec].slice(0, 3)})`; sw.setAttribute('aria-label', 'Change thread ' + PEC[b.pec][3]);
     nm.className = 'nm'; nm.textContent = PEC[b.pec][3];
     const sm = document.createElement('small'); sm.textContent = b.outline ? 'Outline' : (b.area ? Math.round(b.area / 100) + ' cm² of stitching' : ''); nm.appendChild(sm);
-    sw.onclick = () => choose(b.pec, v => { b.pec = v; threads(blocks, listId, cardId, redraw); redraw(); });
-    li.append(sw, nm); ol.appendChild(li);
+    sw.onclick = () => choose(b.pec, v => { b.pec = v; if (b.label !== undefined && blocks === blocks1) swaps1[b.label] = v; threads(blocks, listId, cardId, redraw); redraw(); facts(blocks, cardId === 'tcard1' ? 'facts1' : 'facts2'); });
+    li.append(sw, nm);
+    if (b.label !== undefined && blocks === blocks1 && !b.outline) {
+      // how this colour is sewn
+      const sel = document.createElement('select'), cur = styles1[b.label] || 'auto';
+      sel.className = 'stype'; sel.setAttribute('aria-label', 'Stitch type for ' + PEC[b.pec][3]);
+      [['auto', 'Automatic'], ['fill', 'Fill'], ['satin', 'Satin'], ['line', 'Outline only'], ['skip', "Don't sew"]].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = v === cur; sel.appendChild(o); });
+      sel.onchange = () => { if (sel.value === 'auto') delete styles1[b.label]; else styles1[b.label] = sel.value; changed(); };
+      sm.textContent = KIND[b.kind] ? KIND[b.kind] + (b.area ? ' · ' + Math.max(1, Math.round(b.area / 100)) + ' cm²' : '') : sm.textContent;
+      li.appendChild(sel);
+    }
+    ol.appendChild(li);
   });
 }
+const KIND = { fill: 'Sewn as fill', satin: 'Sewn as satin', line: 'Sewn as a line', edge: 'Outline only', skip: 'Not sewn', 'fill+satin': 'Fill and satin', 'satin+fill': 'Satin and fill', 'satin+line': 'Satin and lines', 'line+satin': 'Lines and satin', 'fill+line': 'Fill and lines', 'line+fill': 'Lines and fill' };
 let pickCb = null;
 PEC.forEach((t, i) => { if (!i) return; const b = document.createElement('button'); b.innerHTML = '<i></i><span></span>'; b.firstChild.style.background = `rgb(${t.slice(0, 3)})`; b.lastChild.textContent = t[3]; b.onclick = () => { $('pick').close(); if (pickCb) pickCb(i); }; $('pal').appendChild(b); });
 function choose(cur, cb) { pickCb = cb; $('pick').showModal(); }

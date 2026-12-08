@@ -163,12 +163,17 @@
     var left = ext[0] - cx, top = ext[1] - cy, right = ext[2] - cx, bottom = ext[3] - cy;
     w.str('#PES0001');
     var ph = w.pos; w.u32(0);
-    w.u16(1); w.u16(1); w.u16(1);
+    // hoop flag: 0 = fits the 100 x 100 mm hoop, 1 = needs the bigger one (130 x 180).
+    // Always writing 1 made the machine ask for the big hoop even for small designs.
+    var small = (ext[2] - ext[0]) <= 1000 && (ext[3] - ext[1]) <= 1000;
+    w.u16(small ? 0 : 1); w.u16(1); w.u16(1);
     w.u16(0xFFFF); w.u16(0);
     // CEmbOne
     w.u16(7); w.str('CEmbOne');
     var width = right - left, height = bottom - top;
-    for (var i = 0; i < 8; i++) w.u16(0);
+    // design extents in hoop space (centre 1000,1000), twice, as Brother's own files have them
+    var ex4 = [1000 + Math.round(left), 1000 + Math.round(top), 1000 + Math.round(right), 1000 + Math.round(bottom)];
+    for (var i = 0; i < 8; i++) w.u16(ex4[i % 4]);
     w.f32(1); w.f32(0); w.f32(0); w.f32(1);
     w.f32(350 + 650 - width / 2); w.f32(100 + height + 900 - height / 2);
     w.u16(1); w.u16(0); w.u16(0); w.u16(Math.trunc(width)); w.u16(Math.trunc(height));
