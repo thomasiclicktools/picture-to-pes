@@ -345,10 +345,13 @@
     function med5(v) { return v.map(function (_, i) { return median(v.slice(Math.max(0, i - 2), i + 3)); }); }
     lw = med5(lw); rw = med5(rw);
     var cap = Math.min(o.maxHalf, (median(lw.concat(rw)) * 1.5) + o.pc);
-    var out = [];
+    var out = [], gap = o.gap || 0, pl = null, pr = null;
+    // on the inside of a tight bend the stitch ends bunch into one hole: shorten them ("short stitches")
+    function side(c, d, h, prev) { var q = [c[0] + d[0] * h, c[1] + d[1] * h]; if (prev && gap && Math.hypot(q[0] - prev[0], q[1] - prev[1]) < gap) q = [c[0] + d[0] * h * 0.45, c[1] + d[1] * h * 0.45]; return q; }
     for (i = 0; i < n; i++) {
       var L = Math.min(cap, Math.max(o.minHalf, lw[i] + o.pc)), R = Math.min(cap, Math.max(o.minHalf, rw[i] + o.pc)), c = P[i], m = nr[i];
-      out.push([c[0] + m[0] * L, c[1] + m[1] * L], [c[0] - m[0] * R, c[1] - m[1] * R]);
+      var ql = side(c, m, L, pl), qr = side(c, [-m[0], -m[1]], R, pr);
+      out.push(ql, qr); pl = ql; pr = qr;
     }
     return out;
   }
@@ -676,6 +679,19 @@
           else if (style === 'line') kind = info.medW < 1.4 ? 'line' : 'edge';
           else kind = 'fill';
         } else if (style === 'line') kind = 'edge';
+        // a solid blob on a line or band (a mitten on an arm): split it off and fill it, and sew only the rest as a line,
+        // so the blob is never covered twice or satined into one point
+        if ((kind === 'line' || kind === 'satin') && style === 'auto' && !opts.sketch && !comp.noSplit) {
+          var tr = kind === 'line' ? Math.max(0.7, 0.8 * info.medW) : Math.max(1.2, 1.1 * info.medW); // satin: only real blobs, not where two bands meet
+          var tps = thickParts(comp, set, bb, W, H, Math.max(2, Math.round(tr / px))).filter(function (cc) { return cc.length * px * px >= 4; });
+          if (tps.length) {
+            var rest = new Int8Array(N); comp.forEach(function (q) { rest[q] = 1; }); tps.forEach(function (cc) { cc.forEach(function (q) { rest[q] = 0; }); });
+            tps.forEach(function (cc) { cc.forceFill = true; cc.noSplit = true; comps.push(cc); });
+            components(rest, W, H, 1).forEach(function (cc) { if (cc.length * px * px >= 0.5) { cc.noSplit = true; comps.push(cc); } });
+            continue;
+          }
+        }
+        if (comp.forceFill) kind = 'fill';
         kindCount[kind] = (kindCount[kind] || 0) + 1;
         var compRuns = [];
         if (kind === 'line' || kind === 'satin') {
@@ -685,21 +701,12 @@
             run = sewGraph(info.g, last, function (P) { return runLine(P, 1.8); }, function (P) { return runLine(P, 1.8); });
           } else {
             var wide = opts.sketch ? 0.9 : info.medW < 1.6 ? 0.5 : 0.45; // sketch: open zigzag
-            var so = { maxHalf: 3.4 / px, pc: 0.15 / px, minHalf: 0.4 / px };
+            var so = { maxHalf: 3.4 / px, pc: 0.15 / px, minHalf: 0.4 / px, gap: 0.15 / px };
             run = sewGraph(info.g, last,
               function (P) { return runLine(P, 2); },                                   // centre-run underlay going out
               function (P) { return satinAlong(resampleOpen(P, wide / px), mask, so); }); // satin coming back
           }
           if (run.length > 1) compRuns.push(run);
-          if (style === 'auto' && !opts.sketch) { // solid blobs on a line or band (a mitten on an arm) are filled too, not just drawn round
-            thickParts(comp, set, bb, W, H, Math.max(2, Math.round(Math.max(0.7, 0.8 * info.medW) / px))).forEach(function (cc) {
-              if (cc.length * px * px < 4) return;
-              var tm = new Uint8Array(N), tb = [W, H, 0, 0];
-              cc.forEach(function (q) { tm[q] = 1; var x = q % W, y = (q / W) | 0; if (x < tb[0]) tb[0] = x; if (y < tb[1]) tb[1] = y; if (x + 1 > tb[2]) tb[2] = x + 1; if (y + 1 > tb[3]) tb[3] = y + 1; });
-              var m2 = inMask(tm), lr = compRuns[compRuns.length - 1];
-              compRuns = compRuns.concat(fillRegion(m2, tb, { angle: pcaAngle(cc, W), spacing: spacing, stitch: stitch, minLen: 0.6 / px, px: px, route: routeIn(m2), start: lr ? lr[lr.length - 1] : last, travel: travelIn(m2, 12) }));
-            });
-          }
         } else if (kind === 'edge') {
           contours(function (x, y) { return x >= 0 && y >= 0 && x < W && y < H && set[y * W + x] === 1; }, W, H).forEach(function (poly) { var s = resample(smooth(poly), 2 / px); if (s.length > 3) compRuns.push(bean(s)); });
         } else {
@@ -738,6 +745,21 @@
     }
     // to 0.1 mm, centred
     var cx = W / 2, cy = H / 2;
+    // needle-drop limit: too many drops in one tiny spot (where satin fans meet, lines cross) bunches thread
+    // and can break the needle, so once DROPS drops lie within 0.25 mm, the next one there is skipped if the stitch stays short enough
+    var drops = new Map(), DROPS = 5, DR = 2.5; // at most 5 drops within 0.25 mm of each other
+    function near(r) { var gx = Math.floor(r[0] / DR), gy = Math.floor(r[1] / DR), n = 0;
+      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) { var l = drops.get((gx + dx) + ',' + (gy + dy)); if (l) l.forEach(function (q) { if (Math.hypot(q[0] - r[0], q[1] - r[1]) <= DR) n++; }); }
+      return n; }
+    function limitDrops(pts) {
+      var out = [];
+      for (var i = 0; i < pts.length; i++) {
+        var prev = out[out.length - 1], next = pts[i + 1];
+        if (prev && next && near(pts[i]) >= DROPS && Math.hypot(next[0] - prev[0], next[1] - prev[1]) <= 65) continue;
+        var k = Math.floor(pts[i][0] / DR) + ',' + Math.floor(pts[i][1] / DR); if (!drops.has(k)) drops.set(k, []); drops.get(k).push(pts[i]); out.push(pts[i]);
+      }
+      return out;
+    }
     blocks.forEach(function (b) {
       b.runs = b.runs.map(function (run) {
         var pts = [];
@@ -746,7 +768,9 @@
           // stitches under 0.3 mm just pile thread in one hole and can snap the thread
           if (!l || Math.hypot(r[0] - l[0], r[1] - l[1]) >= 3) pts.push(r);
         });
-        return tie(pts);
+        // scraps reaching less than 1.5 mm (a sliver at the end of a fill row) would sew as a knot of tie stitches: leave them out
+        var len = 0; for (var i = 1; i < pts.length; i++) len = Math.max(len, Math.hypot(pts[i][0] - pts[0][0], pts[i][1] - pts[0][1]));
+        return len < 15 ? [] : limitDrops(tie(pts));
       }).filter(function (run) { return run.length > 1; });
       b.rgb = Core.PEC[b.pec].slice(0, 3);
     });
