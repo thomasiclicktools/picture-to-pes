@@ -140,7 +140,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 <body>
 <header>
   <h1>Picture to PES</h1>
-  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.5</span></p>
+  <p>Turn a picture into an embroidery design for a Brother machine, convert a design file to PES, or make a cut file for a ScanNCut. <span style="opacity:.75;white-space:nowrap">Version 5.6</span></p>
   <button class="instr" id="instrBtn">Instructions</button>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="t-pic" aria-selected="true">From a picture</button>
@@ -265,6 +265,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <input type="file" id="file3" accept="image/*" hidden>
       <button class="big" id="pick3">Choose a picture</button>
       <button class="big alt" id="paste3" style="margin-top:10px">Paste a picture</button>
+      <button class="big alt" id="proj3" style="margin-top:10px">My cut projects (save and open)</button>
       <p class="hint" style="margin:10px 0 0">Bold shapes cut best: silhouettes, logos, clip art and lettering.</p>
     </div>
     <div class="card">
@@ -826,7 +827,7 @@ new ResizeObserver(() => edDraw()).observe($('ecv'));
 const PDB = (() => { let p = null; return () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('pes-projects', 1); r.onupgradeneeded = () => r.result.createObjectStore('p', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); })();
 const ptx = async (mode, f) => { const db = await PDB(); return new Promise((res, rej) => { const t = db.transaction('p', mode), st = t.objectStore('p'), out = f(st); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
 const toBlob = src => new Promise(res => { const c = document.createElement('canvas'); c.width = src.naturalWidth || src.width; c.height = src.naturalHeight || src.height; c.getContext('2d').drawImage(src, 0, 0); c.toBlob(res, 'image/png'); });
-const thumbOf = () => { const c = $('cv1'), t = document.createElement('canvas'), k = 160 / Math.max(c.width, c.height); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', 0.8); };
+const thumbOf = c => { c = c || $('cv1'); const t = document.createElement('canvas'), k = 160 / Math.max(c.width, c.height); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', 0.8); };
 const blobImg = b => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(b); });
 function syncUI() { // put every control back to match S
   $('hoop').value = S.hoop; $('smooth').value = S.smooth; $('mina').value = S.mina; $('klines').checked = S.klines;
@@ -835,24 +836,35 @@ function syncUI() { // put every control back to match S
   simpLabels(); labels();
 }
 async function projList() {
-  const list = await ptx('readonly', st => st.getAll()).catch(() => []), ul = $('projList'); ul.innerHTML = '';
+  const list = (await ptx('readonly', st => st.getAll()).catch(() => [])).filter(p => kindOf(p) === projKind), ul = $('projList'); ul.innerHTML = '';
   if (!list.length) { ul.innerHTML = '<li><span class="pn"><small>No saved projects yet.</small></span></li>'; return; }
   list.sort((a, b) => b.date - a.date).forEach(p => {
     const li = document.createElement('li'), im = document.createElement('img'); im.src = p.thumb || ''; im.alt = '';
     const pn = document.createElement('span'); pn.className = 'pn'; const b = document.createElement('b'); b.textContent = p.name; const sm = document.createElement('small'); sm.textContent = new Date(p.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); pn.append(b, sm);
-    const op = document.createElement('button'); op.className = 'open'; op.textContent = 'Open'; op.onclick = () => openProject(p);
+    const op = document.createElement('button'); op.className = 'open'; op.textContent = 'Open'; op.onclick = () => kindOf(p) === 'cut' ? openCutProject(p) : openProject(p);
     const del = document.createElement('button'); del.textContent = 'Delete';
     del.onclick = async () => { if (del.dataset.sure) { await ptx('readwrite', st => st.delete(p.id)); projList(); } else { del.dataset.sure = 1; del.textContent = 'Tap again to delete'; } };
     li.append(im, pn, op, del); ul.appendChild(li);
   });
 }
-$('proj1').onclick = () => { $('projName').value = baseName1 && $('name1').value ? $('name1').value : 'Design'; $('projSave').hidden = !img; $('projNone').hidden = !!img; projList(); $('projects').showModal(); };
+let projKind = 'pic'; // which tab the projects dialog is for: 'pic' (embroidery) or 'cut' (ScanNCut)
+const kindOf = p => p.kind || 'pic';
+function openProjects(kind) {
+  projKind = kind; const has = kind === 'cut' ? !!img3 : !!img;
+  $('projTitle').textContent = kind === 'cut' ? 'My cut projects' : 'My projects';
+  $('projName').value = (kind === 'cut' ? $('name3').value : $('name1').value) || 'Design';
+  $('projSave').hidden = !has; $('projNone').hidden = has; projList(); $('projects').showModal();
+}
+$('proj1').onclick = () => openProjects('pic'); $('proj3').onclick = () => openProjects('cut');
 $('projClose').onclick = () => $('projects').close();
 $('projSaveBtn').onclick = async () => {
-  if (!img) return; const name = $('projName').value.trim() || 'Design';
-  const all = await ptx('readonly', st => st.getAll()).catch(() => []), same = all.find(p => p.name.toLowerCase() === name.toLowerCase());
-  const rec = { id: same ? same.id : Date.now() + '-' + Math.random().toString(36).slice(2, 7), name, date: Date.now(), thumb: thumbOf(), pic: await toBlob(img), orig: orig ? await toBlob(orig) : null,
-    state: JSON.parse(JSON.stringify({ S, styles1, swaps1, shapes1, patchOps1, name1: $('name1').value, view })) };
+  const cutK = projKind === 'cut'; if (cutK ? !img3 : !img) return; const name = $('projName').value.trim() || 'Design';
+  const all = await ptx('readonly', st => st.getAll()).catch(() => []), same = all.find(p => kindOf(p) === projKind && p.name.toLowerCase() === name.toLowerCase());
+  const id = same ? same.id : Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+  const rec = cutK
+    ? { id, kind: 'cut', name, date: Date.now(), thumb: thumbOf($('cv3')), pic: await toBlob(img3), orig: null, state: JSON.parse(JSON.stringify({ C, name3: $('name3').value })) }
+    : { id, kind: 'pic', name, date: Date.now(), thumb: thumbOf($('cv1')), pic: await toBlob(img), orig: orig ? await toBlob(orig) : null,
+      state: JSON.parse(JSON.stringify({ S, styles1, swaps1, shapes1, patchOps1, name1: $('name1').value, view })) };
   try { await ptx('readwrite', st => st.put(rec)); toast(same ? 'Project "' + name + '" updated.' : 'Project "' + name + '" saved.'); projList(); }
   catch (e) { toast('Could not save the project. The iPad may be short of space.'); }
 };
@@ -865,6 +877,15 @@ async function openProject(p) {
     $('empty1').hidden = true; $('view1').hidden = false; $('edit1').hidden = false;
     const vb = $('view1').querySelector('button[data-v="' + (st.view || 'stitch') + '"]'); if (vb) vb.click();
     syncUI(); $('projects').close(); changed(); toast('Opened "' + p.name + '".');
+  } catch (e) { console.error(e); toast('That project could not be opened.'); }
+}
+async function openCutProject(p) {
+  try {
+    const pic = await blobImg(p.pic), st = p.state;
+    Object.assign(C, st.C); img3 = pic; $('name3').value = st.name3 || p.name; $('empty3').hidden = true;
+    [['cmode', 'mode'], ['csmooth', 'smooth'], ['cborder', 'border']].forEach(([id, key]) => $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(b.dataset.v) === String(C[key])))));
+    $('cbg').checked = C.bg; $('choles').checked = C.holes;
+    $('projects').close(); changed3(); toast('Opened "' + p.name + '".');
   } catch (e) { console.error(e); toast('That project could not be opened.'); }
 }
 const b64 = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
